@@ -348,6 +348,12 @@ into it. Guard genuinely Darwin-only tests with `#if canImport(Darwin)`.
 
 ## Build and test commands
 
+`make help` lists the local entry points; they run the scripts CI runs.
+`make check` is the CI preflight (also the pre-commit hook), `make test` adds
+the Core and web suites (also the pre-push hook), `make native` builds the
+iPhone app and runs the watch UI tests, and `make signing` is the live signing
+preflight. Install the hooks with `brew install pre-commit && make hooks`.
+
 Core tests, from any supported Swift toolchain:
 
 ```bash
@@ -396,12 +402,31 @@ artifact staging use explicit GitHub-hosted `macos-latest` runners. Metadata-onl
 jobs use GitHub-hosted Ubuntu. No job selects a self-hosted runner.
 Native validation is change-aware behind that aggregate:
 
-- repository hygiene, shell/JavaScript/Ruby/workflow syntax, and CI topology
-  contracts must pass before either portable suite starts;
+- repository hygiene, shell/JavaScript/Ruby/workflow syntax, CI topology and
+  signing-coverage contracts (`.github/scripts/preflight.sh`, the same script
+  as `make check`) must pass before either portable suite starts;
+- the Signing preflight proves the certs token, every App ID's profile and
+  registration, and the App Store Connect key before any release build, on
+  main and manual runs (signing secrets never reach PR code; PRs run the
+  offline signing contract); the signed build and the aggregate wait on it;
+- `signing-health.yml` runs that preflight daily and on dispatch, read-only,
+  with certificate and profile expiry (a notice within 30 days, an error once
+  expired or when an App ID has no active App Store profile), and keeps one
+  "Signing health: action needed" issue in step with the result;
+- on pull requests, `Main release health` (`main-health-gate.mjs`) fails a
+  release-producing title while main's newest completed push run concluded
+  failure, through the aggregate; release-path changes (`.github/**`,
+  `fastlane/**`, `Gemfile*`, `project.yml`) and the `release-fix` label are
+  exempt;
 - the app builds start only after core and web suites pass; the core job uses
   the runner's selected Xcode Swift toolchain and reports its version;
+- a pull request's paths are diffed from its merge base with main, never
+  main's tip, so work main gained after the fork cannot select a tier
+  (`.github/scripts/changed-paths.sh`); a push is diffed from `before`;
 - the unsigned-device build (Darwin unit tests + production-SDK Release
   compile) runs for native, shared-core, project, or CI-workflow changes;
+  beside it, a separate job builds the watch scheme for watchOS Simulator and
+  runs the watch UI smoke tests, keeping their result bundle;
 - the same native paths require focused iPhone interaction tests for next-lift
   advancement, plank timing, set-layout stability, and accessible calculator
   input. All four must execute with zero skips; result bundles survive failures;

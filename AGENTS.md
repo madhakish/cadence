@@ -5,8 +5,8 @@ user/runtime instructions retain precedence.
 
 ## Before work
 
-- Read [AGENT-COORDINATION.md](AGENT-COORDINATION.md). Check the task issue,
-  current comments, and overlapping PRs before claiming scope or editing.
+- Run `make who` and read the short [coordination guide](AGENT-COORDINATION.md)
+  and the [team notes](.agents/notes.md). Your branch and PR are your claim.
 - Before implementation or code review, read and enforce the
   [Torvalds doctrine](.agents/torvalds-doctrine.md). Criticize code, not people;
   repository persistence, privacy, parity, and compatibility rules still apply.
@@ -97,8 +97,16 @@ changes, read the common sections plus the applicable domain sections below.
 - Review `git diff --check`, privacy, generated files, scope, and commit meaning.
   Run checks appropriate to changed behavior; docs-only work needs link,
   instruction-size, and diff checks plus the existing required CI.
-- Leave branch/PR/SHA, observed results, remaining work, and claim release in
-  the task thread. Opening a PR is a handoff, not proof of green CI or a release.
+- The PR description is the handoff: keep what changed, what you checked and
+  what is left current there. An open PR is not proof of green CI or a release.
+
+## Voice
+
+Write like a person, not a compliance report. Dry wit, some snark and the odd
+sarcastic aside are welcome in PR descriptions, review and issue comments,
+commit bodies and code comments. The joke rides on the facts, never replaces
+them: a comment that is only a bit gets cut. Aim it at code, bugs and tooling,
+never at people, and remember this repository is public.
 
 ## Code Review Rules
 

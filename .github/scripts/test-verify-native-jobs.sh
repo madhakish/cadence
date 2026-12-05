@@ -20,6 +20,12 @@ run_gate() {
     MIGRATION_RESULT="${11}" \
     NATIVE_SMOKE_REQUIRED="${12:-false}" \
     NATIVE_SMOKE_RESULT="${13:-skipped}" \
+    SIGNING_REQUIRED="${14:-false}" \
+    SIGNING_RESULT="${15:-skipped}" \
+    WATCH_SMOKE_REQUIRED="${16:-false}" \
+    WATCH_SMOKE_RESULT="${17:-skipped}" \
+    MAIN_HEALTH_REQUIRED="${18:-false}" \
+    MAIN_HEALTH_RESULT="${19:-skipped}" \
     bash "$gate"
 }
 
@@ -87,5 +93,40 @@ expect_fail "required native interactions failed" \
   success success success true success false skipped false skipped false skipped true failure
 expect_fail "unexpected native interactions ran" \
   success success success false skipped false skipped false skipped false skipped false success
+
+# The signing preflight: a broken certs token or Apple account must fail the
+# aggregate on native PRs and on main, never pass by being skipped.
+expect_pass "native PR with signing proven" \
+  success success success true success false skipped false skipped false skipped true success true success
+expect_fail "native PR with signing material broken" \
+  success success success true success false skipped false skipped false skipped true success true failure
+expect_fail "release main push with signing preflight skipped" \
+  success success success false skipped true success true success false skipped false skipped true skipped
+expect_fail "release main push with signing preflight failed" \
+  success success success false skipped true success true skipped false skipped false skipped true failure
+
+# The watch simulator smoke tests run in their own job beside the device build
+# (#362), required on the same native PRs. Its failure, cancellation at the
+# timeout, or a skip must fail the aggregate.
+expect_pass "native PR with watch smoke tests passed" \
+  success success success true success false skipped false skipped false skipped true success false skipped true success
+expect_fail "native PR with watch smoke tests failed" \
+  success success success true success false skipped false skipped false skipped true success false skipped true failure
+expect_fail "native PR with watch smoke tests cancelled at the timeout" \
+  success success success true success false skipped false skipped false skipped true success false skipped true cancelled
+expect_fail "native PR with watch smoke tests skipped" \
+  success success success true success false skipped false skipped false skipped true success false skipped true skipped
+expect_fail "watch smoke tests ran when not required" \
+  success success success false skipped false skipped false skipped false skipped false skipped false skipped false success
+
+# The main-health gate runs on every PR: a release-producing PR while main's
+# release path is red must fail the aggregate, and a skipped gate must not pass
+# for a held one.
+docs_pr="success success success false skipped false skipped false skipped false skipped false skipped false skipped false skipped"
+expect_pass "PR with main healthy or the PR exempt" $docs_pr true success
+expect_fail "release-producing PR while main is red" $docs_pr true failure
+expect_fail "PR with the main-health gate skipped" $docs_pr true skipped
+expect_fail "PR with the main-health gate cancelled" $docs_pr true cancelled
+expect_fail "main-health gate ran on a main push" $docs_pr false success
 
 echo "CI job aggregate contract tests passed ($scenarios scenarios)"

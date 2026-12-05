@@ -13,17 +13,27 @@ struct CadenceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let container = bootstrap.container {
-                ThemedRoot()
-                    .modelContainer(container)
-                    .onChange(of: scenePhase) { _, phase in
-                        guard phase == .background, !bootstrap.isTemporary else { return }
-                        do { try BackupCheckpointService.create(context: container.mainContext, reason: "background") }
-                        catch { BackupCheckpointService.recordFailure(error) }
-                    }
-            } else {
-                StartupRecoveryView(bootstrap: bootstrap)
+            Group {
+                if let container = bootstrap.container {
+                    ThemedRoot()
+                        .modelContainer(container)
+                        .task(id: ObjectIdentifier(container)) {
+                            // The watch shares the real store only, never a temporary session.
+                            guard !bootstrap.isTemporary else { return }
+                            PhoneWatchLink.shared.activate(container: container)
+                        }
+                        .onChange(of: scenePhase) { _, phase in
+                            if phase == .active, !bootstrap.isTemporary { PhoneWatchLink.shared.pushPlan() }
+                            guard phase == .background, !bootstrap.isTemporary else { return }
+                            do { try BackupCheckpointService.create(context: container.mainContext, reason: "background") }
+                            catch { BackupCheckpointService.recordFailure(error) }
+                        }
+                } else {
+                    StartupRecoveryView(bootstrap: bootstrap)
+                }
             }
+            // Over the app, never in front of its startup: see LaunchSplashView.
+            .launchSplash()
         }
     }
 }
@@ -84,6 +94,7 @@ final class AppBootstrap: ObservableObject {
         let candidates: [(String, () throws -> ModelContainer)] = [
             // Newest shipped checksum first; older installs retain their
             // complete, non-destructive staged upgrade paths.
+            ("V15 staged migration", { try self.makeContainer(migrationPlan: CadenceV15MigrationPlan.self) }),
             ("V14 staged migration", { try self.makeContainer(migrationPlan: CadenceV14MigrationPlan.self) }),
             ("V13 staged migration", { try self.makeContainer(migrationPlan: CadenceV13MigrationPlan.self) }),
             ("V12 staged migration", { try self.makeContainer(migrationPlan: CadenceV12MigrationPlan.self) }),
@@ -150,7 +161,7 @@ final class AppBootstrap: ObservableObject {
         migrationPlan: Plan.Type,
         isStoredInMemoryOnly: Bool = false
     ) throws -> ModelContainer {
-        let schema = Schema(versionedSchema: CadenceSchemaV15.self)
+        let schema = Schema(versionedSchema: CadenceSchemaV16.self)
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isStoredInMemoryOnly)
         return try ModelContainer(
             for: schema,
@@ -160,7 +171,7 @@ final class AppBootstrap: ObservableObject {
     }
 
     private func makeUnplannedContainer() throws -> ModelContainer {
-        let schema = Schema(versionedSchema: CadenceSchemaV15.self)
+        let schema = Schema(versionedSchema: CadenceSchemaV16.self)
         let config = ModelConfiguration(schema: schema)
         return try ModelContainer(for: schema, migrationPlan: nil, configurations: config)
     }

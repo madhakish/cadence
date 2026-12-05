@@ -32,6 +32,16 @@ assert_classification \
   'Cadence/Views/HomeView.swift'
 
 assert_classification \
+  "watch app changes" \
+  $'native=true\nmigrations=false\nweb=false' \
+  'CadenceWatch/CadenceWatchApp.swift'
+
+assert_classification \
+  "watch smoke test changes" \
+  $'native=true\nmigrations=false\nweb=false' \
+  'CadenceWatchUITests/CadenceWatchSmokeTests.swift'
+
+assert_classification \
   "persistence changes" \
   $'native=true\nmigrations=true\nweb=false' \
   $'Cadence/Models/SessionModels.swift\nCadenceMigrationTests/PersistenceMigrationTests.swift'
@@ -75,6 +85,13 @@ assert_classification \
   "classifier changes cannot bypass native validation" \
   $'native=true\nmigrations=false\nweb=false' \
   '.github/scripts/classify-ci-paths.sh'
+
+for script in .github/scripts/changed-paths.sh .github/scripts/test-changed-paths.sh; do
+  assert_classification \
+    "changed-path changes cannot bypass native validation" \
+    $'native=true\nmigrations=false\nweb=false' \
+    "$script"
+done
 
 assert_classification \
   "native aggregate changes cannot bypass device validation" \

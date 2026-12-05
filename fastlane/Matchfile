@@ -3,10 +3,15 @@
 # CI can fetch them on every run. No Mac, no Keychain, no manual cert wrangling.
 git_url(ENV["MATCH_GIT_URL"])
 storage_mode("git")
+# The certs repo's protected default branch; CI provisioning lands changes on
+# it by pull request (Fastfile land_provisioning). Keep in step with the
+# Fastfile's CERTS_BRANCH.
+git_branch("main")
 type("appstore")
 app_identifier([
   ENV["APP_IDENTIFIER"] || "com.madhakish.Cadence",
-  "#{ENV["APP_IDENTIFIER"] || "com.madhakish.Cadence"}.Widgets" # Live Activity widget extension
+  "#{ENV["APP_IDENTIFIER"] || "com.madhakish.Cadence"}.Widgets", # Live Activity widget extension
+  "#{ENV["APP_IDENTIFIER"] || "com.madhakish.Cadence"}.watchkitapp" # embedded watch app
 ])
 # Read-only by default: routine CI builds must never be able to rewrite the
 # signing material in the certs repo (and the PAT behind
