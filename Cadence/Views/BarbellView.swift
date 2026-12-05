@@ -331,6 +331,9 @@ struct BarbellStageView: View {
                             .labelStyle(.titleAndIcon)
                             .font(.callout.bold())
                             .frame(minHeight: 44)
+                            // A plain button hit-tests its glyphs only; the
+                            // 44 pt frame is the target only with a shape.
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.primary)
@@ -475,17 +478,17 @@ struct LoadoutSummaryView: View {
                     Text("ACHIEVED WITH BAR")
                         .font(.caption.bold())
                         .tracking(0.8)
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(Weight.trim(loadout.totalLb))
-                            .font(.system(size: totalSize, weight: .black, design: .rounded).monospacedDigit())
+                            .font(.figure(scaled: totalSize))
                             .lineLimit(1)
                             .minimumScaleFactor(0.65)
                         Text("lb")
                             .font(.title3)
                             .foregroundStyle(.secondary)
                         Text(Weight.trim(Weight.kg(fromLb: loadout.totalLb)))
-                            .font(.title2.weight(.semibold).monospacedDigit())
+                            .font(.figure(.title2))
                             .foregroundStyle(.secondary)
                             .padding(.leading, 4)
                         Text("kg")

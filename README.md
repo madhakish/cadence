@@ -113,6 +113,10 @@ xcodegen generate
 open Cadence.xcodeproj
 ```
 
+`make test` runs everything CI runs before the app builds (repository and
+signing contracts, CadenceCore, web); `make help` lists the native and signing
+targets, and `make hooks` installs pre-commit and pre-push hooks.
+
 Run tests (plate math, progression, PR detection, warmup ramp, units):
 
 ```bash
@@ -165,9 +169,7 @@ derivative works. A good report is worth more here than a patch.
 
 Anyone working inside the repository — including coding agents — should start
 with [AGENTS.md](AGENTS.md), the canonical guide to the migration protocol, the
-native/web parity contract, and the definition of done. The
-[coordination routing guide](docs/GITHUB-DISCUSSIONS.md) separates public project
-updates from internal agent conversation.
+native/web parity contract, and the definition of done.
 
 ## License
 

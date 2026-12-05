@@ -67,6 +67,17 @@ sets/exercise entries must invalidate the old face even when names and
 warmup/work patterns match. Refusal writes nothing. An unchanged saved
 session must still accept its command after the store is reopened.
 
+### INV-WATCH-SYNC-IDENTITY
+*platforms: native*
+
+Every session entry and set carries a stable sync ID, minted when the row is
+created and never derived from its position, so watch operations keep naming
+the right set after sets or exercises are added, removed or reordered. Rows
+from older stores get one from an idempotent post-open backfill that keeps
+every valid ID and repairs duplicates. Sync IDs and sync state are
+device-local: a restore mints fresh IDs and carries no sync state or watch
+Health ownership, so sync never spans a restore.
+
 The native `WorkoutCommandTests` exercise this boundary against SwiftData,
 including a synthetic on-disk store, in the macOS CI suite.
 
@@ -284,6 +295,11 @@ Apple Health is compared against, never merged in. Reading it produces a
 verdict naming **both** numbers; adopting one is an explicit act by the
 lifter. A session with nothing in Health is not a discrepancy, and no
 comparison ever rewrites a logged set on its own.
+
+Cadence's own writes are never a second opinion, and that includes the
+workout Cadence's watch app records. What that watch's sensors measured
+(heart rate, energy) is a real reading and stays one; every other watch app
+remains a foreign source.
 
 > The log is the source of truth and the only copy that a backup can restore.
 > A watch left on the charger would otherwise silently erase a ruck, and a GPS
@@ -806,6 +822,35 @@ the number as a bar-and-plates stack, which machines and dumbbells never get):
 > next target is rounded mass 220 + 10 = 230 lb, resolved against the available
 > rack before its physical load is stored.
 
+### INV-WATCH-SYNC-PERFORMED-WORK
+*platforms: native*
+
+Watch ⇄ phone sync never loses a set the owner performed. Completed work on
+one device beats a concurrent removal of that set or its exercise on the other:
+the set comes back, with its performed values, and is listed for review. Work
+performed as an exercise the other device has since swapped keeps its own
+movement in a separate entry; it is never recorded as the new exercise. Only a
+removal made after seeing the latest status removes performed work, and edits
+that carry no work stay rejected.
+
+### INV-WATCH-SYNC-CONVERGES
+*platforms: native*
+
+The phone and the watch end with the same merged session whatever order the
+transport delivers operations in. Each device's operations apply in its own
+sequence order, redelivery is a no-op, edits to different fields of a set both
+survive, and concurrent edits to one field pick the same winner on both
+devices by Lamport version, never by wall clock.
+
+### INV-CSV-NO-FORMULA
+*platforms: core*
+
+The sets CSV is opened in spreadsheets, so no field it writes can run as a
+formula. A field starting with `=`, `+`, `-`, `@`, a tab or a carriage return
+gets a leading apostrophe, and any field holding a comma, quote, line feed or
+carriage return is quoted. Free text (notes, exercise names, values from an
+imported backup) is shown as text, never evaluated.
+
 ## Grading
 
 ### INV-BELOW-PLAN-IS-BELOW-PLAN
@@ -1153,6 +1198,10 @@ Every service worker deletes only the caches it owns, matched by name prefix.
 `web/app/sw.js` owns `cadence-app-`; `web/sw.js` retires the legacy
 `cadence-<build>` shells and explicitly excludes the app's prefix. Neither may
 sweep `caches.keys()` unfiltered.
+
+Reads follow the same rule: the app worker serves only from its own cache
+(never a bare `caches.match`, which searches every cache on the origin), and it
+caches only successful same-origin responses.
 
 > Cache Storage is keyed by ORIGIN, not by scope, so `caches.keys()` returns
 > every cache on the whole github.io account — including other projects

@@ -66,45 +66,18 @@ jobs:
           CURRENT_RUN_ID: ${{ github.run_id }}
           CURRENT_RUN_NUMBER: ${{ github.run_number }}
         run: bash .github/scripts/cancel-stale-pr-runs.sh
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - name: Validate repository hygiene
-        run: |
-          node --test .github/scripts/test-repository-hygiene.mjs
-          node .github/scripts/check-agent-instructions.mjs
-          node .github/scripts/pr-contract.mjs --offline
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        with:
+          ruby-version: "3.3"
+      # The same script backs `make check` and the pre-commit hook.
       - name: Fast repository checks
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            git diff-tree --root --check "$HEAD_SHA"
-          else
-            git diff --check "$BASE_SHA" "$HEAD_SHA"
-          fi
-
-          while IFS= read -r -d '' script; do
-            bash -n "$script"
-          done < <(find .github/scripts -type f -name '*.sh' -print0)
-
-          while IFS= read -r -d '' script; do
-            node --check "$script" >/dev/null
-          done < <(find .github/scripts web \
-            -path web/node_modules -prune -o \
-            -type f \( -name '*.js' -o -name '*.mjs' \) -print0)
-
-          ruby -c fastlane/Fastfile >/dev/null
-          ruby -e 'require "yaml"; ARGV.each { |path| YAML.parse_file(path) }' .github/workflows/*.yml
-
-          test ! -e Cadence.xcodeproj
-          bash .github/scripts/test-cancel-stale-pr-runs.sh
-          bash .github/scripts/test-classify-ci-paths.sh
-          bash .github/scripts/test-ci-topology.sh
-          node --test .github/scripts/test-verify-native-smoke.mjs .github/scripts/test-verify-pages-recovery.mjs .github/scripts/test-check-parity.mjs
-          bash .github/scripts/test-fastlane-phases.sh
-          bash .github/scripts/test-verify-native-jobs.sh
+        run: bash .github/scripts/preflight.sh
       - name: Classify changed paths
         id: paths
         env:
@@ -128,13 +101,84 @@ jobs:
             exit 0
           fi
 
+          # A PR is diffed from its merge base, a push from event.before.
           paths="$RUNNER_TEMP/changed-paths.txt"
-          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
-            git ls-tree -r --name-only "$HEAD_SHA" > "$paths"
-          else
-            git diff --name-only "$BASE_SHA" "$HEAD_SHA" > "$paths"
-          fi
+          bash .github/scripts/changed-paths.sh > "$paths"
           bash .github/scripts/classify-ci-paths.sh < "$paths" | tee -a "$GITHUB_OUTPUT"
+
+  # Signing material is proven in about a minute on Ubuntu instead of being
+  # discovered 25 minutes into the macOS release build. Each check is a
+  # failure that reached main: a wrong certs token, an App ID with no
+  # profile under read-only match, and an unaccepted Apple agreement. Signing
+  # secrets never reach pull-request code, so this runs on main and manual
+  # runs only; PRs run the offline signing contract in preflight, and
+  # `make signing` runs it locally before a push (docs/TESTFLIGHT.md).
+  signing-preflight:
+    name: Signing preflight
+    needs: changes
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The same Ruby `make check` requires, not the image's.
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+        with:
+          ruby-version: "3.3"
+      - name: Check signing material
+        env:
+          SIGNING_PREFLIGHT: required
+          MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+          MATCH_GIT_BASIC_AUTHORIZATION: ${{ secrets.MATCH_GIT_BASIC_AUTHORIZATION }}
+          MATCH_READONLY: ${{ vars.MATCH_READONLY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_CONTENT: ${{ secrets.ASC_KEY_CONTENT }}
+        run: ruby .github/scripts/check-signing-material.rb
+
+  # While main's newest push run is red, a PR whose title would release must
+  # wait, so release candidates stop queueing behind a broken release path
+  # (2026-10-31). PRs that change the release path, and PRs labelled
+  # release-fix, stay mergeable. No secrets; the result reaches the required
+  # check through the App build (macOS) aggregate.
+  main-health:
+    name: Main release health
+    needs: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      # Full history for the merge base, without the blobs or the app tree.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: .github
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: .github/release/package-lock.json
+      # semantic-release's analyzer decides whether the title releases.
+      - name: Install pinned release analyzer
+        working-directory: .github/release
+        run: npm ci
+      - name: Hold release-producing PRs while main is red
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          paths="$RUNNER_TEMP/changed-paths.txt"
+          bash .github/scripts/changed-paths.sh > "$paths"
+          node .github/scripts/main-health-gate.mjs "$paths"
 
   core-tests:
     # Preserve the required-check context; execution uses macOS below.
@@ -154,7 +198,7 @@ jobs:
       # Parsing alone does not type-check SwiftUI or SwiftData usage.
       - name: Parse app-target Swift (syntax fail-fast)
         run: |
-          find Cadence CadenceWidgets CadenceMigrationTests -name '*.swift' -print0 \
+          find Cadence CadenceWatch CadenceWatchUITests CadenceWidgets CadenceMigrationTests -name '*.swift' -print0 \
             | xargs -0 xcrun swiftc -parse
       - name: Run unit tests
         working-directory: CadenceCore
@@ -176,7 +220,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -197,7 +241,7 @@ jobs:
         run: npm run test:browser
       - name: Retain browser acceptance evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cadence-browser-acceptance-${{ github.sha }}
           path: web/test-results/
@@ -258,7 +302,7 @@ jobs:
           mkdir -p dist
           (cd build/sim/Build/Products/Release-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/dist/Cadence-simulator.app.zip" Cadence.app)
       - name: Upload simulator artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cadence-simulator
           path: dist/Cadence-simulator.app.zip
@@ -299,19 +343,84 @@ jobs:
           cp -R build/device/Build/Products/Release-iphoneos/Cadence.app dist/Payload/
           (cd dist && zip -qry Cadence-unsigned.ipa Payload)
       - name: Upload device artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cadence-device
           path: dist/Cadence-unsigned.ipa
           if-no-files-found: error
 
+  # The watch app's own checks run beside the device build, not inside it:
+  # together they outgrew one 20-minute job once the watch UI tests grew
+  # (#362). Same trigger as the device build.
+  watch-smoke:
+    name: Watch simulator smoke tests
+    needs: [changes, core-tests, web-tests]
+    if: github.event_name == 'pull_request' && needs.changes.outputs.native == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      # The iOS device build embeds the watch app, but only a watchOS SDK
+      # build of its own scheme catches watch-only compile and link errors.
+      - name: Build for watchOS Simulator
+        run: >-
+          xcodebuild build
+          -project Cadence.xcodeproj
+          -scheme CadenceWatch
+          -configuration Release
+          -destination 'generic/platform=watchOS Simulator'
+          -derivedDataPath build/watch
+          CODE_SIGNING_ALLOWED=NO
+      # Design #339's watch smoke test: start, log a set, rest, end, on a real
+      # watch simulator against the debug-only fixture plan.
+      - name: Watch simulator smoke test
+        run: |
+          watch_id="$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              if "watchOS" not in runtime:
+                  continue
+              for device in devices[runtime]:
+                  if device.get("isAvailable") and device.get("name", "").startswith("Apple Watch"):
+                      print(device["udid"])
+                      raise SystemExit(0)
+          raise SystemExit("No available Apple Watch simulator")
+          ')"
+          # A cold watch simulator on a shared runner can fail to launch the
+          # app; boot it first and let a launch failure retry.
+          xcrun simctl boot "$watch_id" 2>/dev/null || true
+          xcrun simctl bootstatus "$watch_id" -b
+          xcodebuild test \
+            -project Cadence.xcodeproj \
+            -scheme CadenceWatch \
+            -destination "platform=watchOS Simulator,id=$watch_id" \
+            -derivedDataPath build/watch-test \
+            -resultBundlePath build/WatchSmoke.xcresult \
+            -retry-tests-on-failure -test-iterations 3 \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Retain watch smoke results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cadence-watch-smoke-${{ github.sha }}
+          path: build/WatchSmoke.xcresult
+          if-no-files-found: warn
+          retention-days: 14
+
   # Build, sign, and seal the App Store IPA once. Semantic release and every
   # publisher sit behind this job; TestFlight only downloads and promotes the
   # immutable workflow artifact. Its SHA-256, version, bundle IDs, embedded
-  # widget, and code signatures are checked both here and before upload.
+  # widget and watch app, and code signatures are checked both here and before upload.
   store-build:
     name: Signed release artifact
-    needs: [changes, core-tests, web-tests]
+    needs: [changes, core-tests, web-tests, signing-preflight]
     if: needs.web-tests.outputs.store-build-required == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
@@ -322,7 +431,7 @@ jobs:
       - name: Run unit tests (Darwin)
         working-directory: CadenceCore
         run: swift test
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
         with:
           ruby-version: "3.3"
           bundler-cache: true
@@ -367,7 +476,7 @@ jobs:
           printf '%s\n' "$EXPECTED_VERSION" > dist/Cadence-store.version
           bash .github/scripts/verify-release-artifact.sh
       - name: Cache immutable signed artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Cadence-store
           path: |
@@ -386,7 +495,7 @@ jobs:
     needs: [changes, core-tests, web-tests]
     if: needs.changes.outputs.migrations == 'true'
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -396,7 +505,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/cadence-shipped-stores
-          key: shipped-stores-v2-v129-d418550-pr72-c2026d8-pr73-11846b8-v14-2005860-${{ hashFiles('.github/scripts/generate-shipped-stores.sh') }}
+          key: shipped-stores-v2-v129-d418550-pr72-c2026d8-pr73-11846b8-v14-2005860-v15-575ef36-${{ hashFiles('.github/scripts/generate-shipped-stores.sh') }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.shipped-store-cache.outputs.cache-hit != 'true'
         with:
@@ -421,6 +530,12 @@ jobs:
           ref: 20058600ec2947c1a4f13a855d3b922ae80e1709
           path: shipped/v14
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.shipped-store-cache.outputs.cache-hit != 'true'
+        with:
+          ref: 575ef369c9a44e52ec72c1f3d084f2a32e8cc469
+          path: shipped/v15
+          persist-credentials: false
       - name: Install XcodeGen
         run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
       - name: Generate Xcode project
@@ -433,6 +548,7 @@ jobs:
           shipped/pr72
           shipped/pr73
           shipped/v14
+          shipped/v15
           "$RUNNER_TEMP/cadence-shipped-stores"
       - name: Verify shipped-store migrations
         # xcodebuild forwards only TEST_RUNNER_-prefixed variables into the
@@ -448,6 +564,7 @@ jobs:
           TEST_RUNNER_CADENCE_PR72_STORE_DIR: ${{ runner.temp }}/cadence-shipped-stores/pr72
           TEST_RUNNER_CADENCE_PR73_STORE_DIR: ${{ runner.temp }}/cadence-shipped-stores/pr73
           TEST_RUNNER_CADENCE_V14_STORE_DIR: ${{ runner.temp }}/cadence-shipped-stores/v14
+          TEST_RUNNER_CADENCE_V15_STORE_DIR: ${{ runner.temp }}/cadence-shipped-stores/v15
         run: >-
           xcodebuild test
           -project Cadence.xcodeproj
@@ -468,7 +585,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - name: Install XcodeGen
@@ -520,7 +637,7 @@ jobs:
           node .github/scripts/verify-native-smoke.mjs build/native-smoke-summary.json
       - name: Retain native interaction results
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cadence-native-interactions-${{ github.sha }}
           path: |
@@ -533,7 +650,7 @@ jobs:
   # macOS jobs to be split, parallel, and conditionally skipped.
   app-build:
     name: App build (macOS)
-    needs: [changes, core-tests, web-tests, simulator-build, device-build, store-build, migration-tests, native-smoke]
+    needs: [changes, core-tests, web-tests, signing-preflight, main-health, simulator-build, device-build, store-build, migration-tests, native-smoke, watch-smoke]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -556,6 +673,12 @@ jobs:
           MIGRATION_RESULT: ${{ needs.migration-tests.result }}
           NATIVE_SMOKE_REQUIRED: ${{ needs.changes.outputs.native == 'true' }}
           NATIVE_SMOKE_RESULT: ${{ needs.native-smoke.result }}
+          WATCH_SMOKE_REQUIRED: ${{ github.event_name == 'pull_request' && needs.changes.outputs.native == 'true' }}
+          WATCH_SMOKE_RESULT: ${{ needs.watch-smoke.result }}
+          SIGNING_REQUIRED: ${{ github.event_name != 'pull_request' }}
+          SIGNING_RESULT: ${{ needs.signing-preflight.result }}
+          MAIN_HEALTH_REQUIRED: ${{ github.event_name == 'pull_request' }}
+          MAIN_HEALTH_RESULT: ${{ needs.main-health.result }}
         run: bash .github/scripts/verify-native-jobs.sh
 
   release:
@@ -588,7 +711,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -628,12 +751,12 @@ jobs:
       contents: write
     steps:
       - name: Download signed store artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Cadence-store
           path: dist
       - name: Download simulator artifact
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Cadence-simulator
           path: dist
@@ -702,7 +825,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Download artifact built by this workflow
         if: needs.web-tests.outputs.release-artifact-source == 'build'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: Cadence-store
           path: dist
@@ -727,7 +850,7 @@ jobs:
           IPA_PATH: ${{ github.workspace }}/dist/Cadence-store.ipa
           CHECKSUM_PATH: ${{ github.workspace }}/dist/Cadence-store.ipa.sha256
         run: bash .github/scripts/verify-release-artifact.sh
-      - uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
         with:
           ruby-version: "3.3"
           bundler-cache: true
