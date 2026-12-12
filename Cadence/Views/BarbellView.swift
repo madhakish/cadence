@@ -375,7 +375,7 @@ struct LoadoutContentsView: View {
     /// One cell per denomination, counting both sleeves, then the collars.
     private var cells: [Cell] {
         var result = loadout.perSide.map { count in
-            Cell(id: count.plate.id,
+            Cell(id: count.plate.exactKey,
                  plate: count.plate,
                  count: "\(count.count * 2) × \(count.plate.label)",
                  kind: PlateGeometry.familyLabel(PlateTheme.family(count.plate, theme: plateTheme, style: plateStyle)))

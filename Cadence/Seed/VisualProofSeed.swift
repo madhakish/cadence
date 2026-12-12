@@ -191,7 +191,7 @@ enum VisualProofSeed {
         } else if scenario == "astra-custom-faces" {
             gym.plateTheme = .lbBlackIron
             gym.plateToggles = [
-                Plate(value: 1.125, unit: .kg), Plate(value: 1.125, unit: .lb),
+                Plate(value: 1.125, unit: .kg), Plate(value: 1.125, unit: .lb), Plate(value: 1.13, unit: .lb),
                 Plate(value: 20, unit: .kg), Plate(value: 45, unit: .lb)
             ].map { PlateToggle(plate: $0) }
         } else if scenario == "unreachable" {

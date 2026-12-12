@@ -15,8 +15,9 @@ final class PlateFaceProofTests: XCTestCase {
             let reverse = app.segmentedControls.buttons["On the bar"]
             XCTAssertTrue(reverse.waitForExistence(timeout: 5))
             reverse.tap()
-            for unit in ["lb", "kg"] {
-                let plate = app.steppers.matching(NSPredicate(format: "label CONTAINS %@", "1.125 " + unit)).firstMatch
+            let denominations = category == "UICTContentSizeCategoryL" ? ["1.13 lb", "1.125 lb", "1.125 kg"] : ["1.125 lb", "1.125 kg"]
+            for denomination in denominations {
+                let plate = app.steppers.matching(NSPredicate(format: "label CONTAINS %@", denomination)).firstMatch
                 // SwiftUI exposes the Stepper as a group. Its Increment
                 // button receives taps, including when the group is not hittable.
                 let increment = plate.buttons["Increment"]
@@ -29,9 +30,31 @@ final class PlateFaceProofTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(plate.frame.minX, app.windows.firstMatch.frame.minX)
                 XCTAssertLessThanOrEqual(plate.frame.maxX, app.windows.firstMatch.frame.maxX)
                 let shot = XCTAttachment(screenshot: app.screenshot())
-                shot.name = "astra-plate-face-1.125-\(unit)-\(category)"
+                shot.name = "astra-plate-face-\(denomination.replacingOccurrences(of: " ", with: "-"))-\(category)"
                 shot.lifetime = .keepAlways
                 add(shot)
+                if category == "UICTContentSizeCategoryL" { increment.tap() }
+            }
+            if category == "UICTContentSizeCategoryL" {
+                let inspect = app.descendants(matching: .any)["expand-loaded-bar"].firstMatch
+                for _ in 0..<8 where !inspect.isHittable { app.swipeDown() }
+                XCTAssertTrue(inspect.isHittable)
+                inspect.tap()
+                let artwork = app.descendants(matching: .any)["barbell-inspection-artwork"].firstMatch
+                let toggle = app.buttons["barbell-explode-toggle"]
+                XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+                for state in ["Assembled", "Exploded"] {
+                    XCTAssertEqual(toggle.value as? String, state)
+                    for side in ["left", "right"] {
+                        for (index, denomination) in denominations.enumerated() {
+                            let plate = artwork.staticTexts["barbell-plate-\(side)-\(index)"]
+                            XCTAssertTrue(plate.exists)
+                            XCTAssertTrue(plate.label.hasPrefix("\(denomination) plate"), plate.label)
+                        }
+                        XCTAssertFalse(artwork.staticTexts["barbell-plate-\(side)-3"].exists)
+                    }
+                    if state == "Assembled" { toggle.tap() }
+                }
             }
             app.terminate()
         }

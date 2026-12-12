@@ -54,11 +54,16 @@ struct PlateCalculatorView: View {
         settingsList.first?.unitDisplay.primaryUnit ?? .lb
     }
 
+    private var reverseRack: [Plate] {
+        var seen = Set<Plate>()
+        return availablePlates.filter { seen.insert($0).inserted }.sorted()
+    }
+
     private var reversePerSide: [PlateCount] {
-        let plateByID = Dictionary(uniqueKeysWithValues: availablePlates.map { ($0.id, $0) })
+        let plateByID = Dictionary(uniqueKeysWithValues: reverseRack.map { ($0.exactKey, $0) })
         return reverseOrder.compactMap { id in
             guard let plate = plateByID[id] else { return nil }
-            let count = reverseCounts[plate.id] ?? 0
+            let count = reverseCounts[id] ?? 0
             return count > 0 ? PlateCount(plate: plate, count: count) : nil
         }
     }
@@ -196,9 +201,10 @@ struct PlateCalculatorView: View {
         }
 
         Section {
-            ForEach(availablePlates.sorted(by: >).reversed(), id: \.id) { plate in
+            ForEach(reverseRack, id: \.exactKey) { plate in
+                let key = plate.exactKey
                 Stepper(value: Binding(
-                    get: { reverseCounts[plate.id] ?? 0 },
+                    get: { reverseCounts[key] ?? 0 },
                     set: { setReverseCount($0, for: plate) }
                 ), in: 0...12) {
                     HStack {
@@ -206,14 +212,14 @@ struct PlateCalculatorView: View {
                         Text(plate.label)
                             .foregroundStyle(plate.unit == .kg ? Theme.accent : .primary)
                         Spacer()
-                        let count = reverseCounts[plate.id] ?? 0
+                        let count = reverseCounts[key] ?? 0
                         if count > 0 {
                             Text("× \(count)").bold().monospacedDigit()
                         }
                     }
                 }
                 .accessibilityLabel("\(plate.label) plates per side")
-                .accessibilityValue("\(reverseCounts[plate.id] ?? 0)")
+                .accessibilityValue("\(reverseCounts[key] ?? 0)")
             }
             Button("Clear", role: .destructive) {
                 reverseCounts = [:]
@@ -226,19 +232,19 @@ struct PlateCalculatorView: View {
 
         if !reversePerSide.isEmpty {
             Section {
-                ForEach(Array(reversePerSide.enumerated()), id: \.element.id) { index, plateCount in
+                ForEach(Array(reversePerSide.enumerated()), id: \.element.plate.exactKey) { index, plateCount in
                     HStack {
                         Text(plateCount.label)
                             .font(.callout.bold().monospacedDigit())
                         Spacer()
                         Button("Move inward", systemImage: "arrow.up") {
-                            moveReversePlate(id: plateCount.id, by: -1)
+                            moveReversePlate(id: plateCount.plate.exactKey, by: -1)
                         }
                         .labelStyle(.iconOnly)
                         .disabled(index == 0)
                         .frame(minWidth: 44, minHeight: 44)
                         Button("Move outward", systemImage: "arrow.down") {
-                            moveReversePlate(id: plateCount.id, by: 1)
+                            moveReversePlate(id: plateCount.plate.exactKey, by: 1)
                         }
                         .labelStyle(.iconOnly)
                         .disabled(index == reversePerSide.count - 1)
@@ -356,12 +362,13 @@ struct PlateCalculatorView: View {
     }
 
     private func setReverseCount(_ count: Int, for plate: Plate) {
-        let previous = reverseCounts[plate.id] ?? 0
-        reverseCounts[plate.id] = count
-        if previous == 0, count > 0, !reverseOrder.contains(plate.id) {
-            reverseOrder.append(plate.id)
+        let key = plate.exactKey
+        let previous = reverseCounts[key] ?? 0
+        reverseCounts[key] = count
+        if previous == 0, count > 0, !reverseOrder.contains(key) {
+            reverseOrder.append(key)
         } else if count == 0 {
-            reverseOrder.removeAll { $0 == plate.id }
+            reverseOrder.removeAll { $0 == key }
         }
     }
 
@@ -370,7 +377,7 @@ struct PlateCalculatorView: View {
             id: id,
             by: offset,
             storedOrder: reverseOrder,
-            visibleOrder: reversePerSide.map(\.id)
+            visibleOrder: reversePerSide.map(\.plate.exactKey)
         )
     }
 
