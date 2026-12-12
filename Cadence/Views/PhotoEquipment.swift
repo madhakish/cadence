@@ -217,6 +217,7 @@ enum PhotoEquipment {
         let horizontal = 1 + shear * axisRise
         let aspect2 = aspect * aspect
         let a = horizontal * horizontal / aspect2 + axisRise * axisRise
+        let pixel = 1 / diameter
         for row in 0..<height {
             let y = bounds.minY + (CGFloat(row) + 0.5) / diameter
             for col in 0..<width {
@@ -224,19 +225,28 @@ enum PhotoEquipment {
                 let z = x - shear * y
                 let b = y * axisRise - z * horizontal / aspect2
                 let c = z * z / aspect2 + y * y - 0.25
+                // Keep one texel behind the front face so the two painted
+                // edges meet. The tread never reaches into the open bore.
+                guard c >= -2 * pixel else { continue }
                 let discriminant = b * b - a * c
-                guard discriminant >= 0 else { continue }
-                let along = (-b - sqrt(discriminant)) / a
-                guard along >= 0, along <= depth else { continue }
+                let closest = min(depth, max(0, -b / a))
+                let distance = a * closest * closest + 2 * b * closest + c
+                guard distance < 2 * pixel else { continue }
+                let u = z - horizontal * closest
+                let vEdge = y + axisRise * closest
+                let slope = 2 * hypot(u / aspect2, vEdge - shear * u / aspect2)
+                let coverage = min(1, max(0, 0.5 - distance * diameter / max(slope, pixel)))
+                let along = min(depth, max(0, (-b - sqrt(max(0, discriminant))) / a))
                 let v = y + axisRise * along + 0.5
                 let sx = min(sourceWidth - 1, max(0, Int(along / depth * CGFloat(sourceWidth))))
                 let sy = min(sourceHeight - 1, max(0, Int(v * CGFloat(sourceHeight))))
                 let origin = (sy * sourceWidth + sx) * 4
                 let destination = (row * width + col) * 4
-                pixels[destination] = source[origin]
-                pixels[destination + 1] = source[origin + 1]
-                pixels[destination + 2] = source[origin + 2]
-                pixels[destination + 3] = source[origin + 3]
+                for channel in 0..<4 {
+                    // The buffer holds premultiplied RGBA, so the colour and
+                    // alpha channels use the same partial pixel coverage.
+                    pixels[destination + channel] = UInt8((CGFloat(source[origin + channel]) * coverage).rounded())
+                }
             }
         }
         guard let provider = CGDataProvider(data: Data(pixels) as CFData),
