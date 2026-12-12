@@ -1,6 +1,6 @@
 name: iPhone visual proof
 
-# Diagnostic branch only. Capture the 375-point calculator case.
+# Diagnostic branch only. Capture the workout inspector and audit on the current candidate.
 on: workflow_dispatch
 
 permissions:
@@ -8,13 +8,13 @@ permissions:
 
 jobs:
   focused:
-    name: Capture the 375-point custom calculator
+    name: Capture workout inspector and accessibility audit
     runs-on: macos-latest
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ac92d351f8c37e7971181c8930577f4a2b21d00d
+          ref: 1f7ee0c6d483cdb03c591aff17f63eaaa8459677
           persist-credentials: false
       - name: Install XcodeGen
         run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
@@ -23,10 +23,10 @@ jobs:
       - name: Select and boot an iPhone
         id: simulator
         run: |
-          device_id="$(python3 .github/visual-proof/select-edge-simulator.py 375)"
+          device_id="$(python3 .github/visual-proof/select-simulator.py)"
           echo "device-id=$device_id" >> "$GITHUB_OUTPUT"
           bash .github/visual-proof/boot-simulator.sh "$device_id"
-      - name: Verify both poses and maximum text
+      - name: Run both native regression cases
         run: >-
           xcodebuild test
           -project Cadence.xcodeproj
@@ -36,7 +36,8 @@ jobs:
           -parallel-testing-enabled NO
           -derivedDataPath build/visual-proof-focused
           -resultBundlePath build/VisualProofFocused.xcresult
-          -only-testing:CadenceVisualProofUITests/PlateFaceProofTests/testCustomPlatesKeepBothUnitsAtAccessibilitySizes
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test02CurrentSessionAndExactPlateStack
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test12AccessibilityAudit
       - name: Export native attachments and test counts
         if: always()
         run: |
@@ -50,7 +51,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cadence-focused-375pt-ac92d351
+          name: cadence-focused-native-1f7ee0c6
           path: |
             dist/visual-proof-focused
             !dist/visual-proof-focused/*.mp4
