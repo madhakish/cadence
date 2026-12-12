@@ -9,10 +9,11 @@ it stops being true. Keep this file short enough to read every time.
 - Agents share one GitHub account, so authorship cannot tell runs apart. The
   branch name and the PR are the identity.
 - `AUTO_MERGE_TOKEN` is not set, so the auto-merge workflow skips. Run
-  `gh pr merge <n> --squash --auto` yourself. A merge made with the workflow's
+  `gh pr merge <n> --merge --auto` yourself. A merge made with the workflow's
   own token would not start main CI (#299).
-- Squash commits take the PR title as the subject and the PR body as the
-  message. Template clutter ends up in git history; keep the body to prose.
+- PRs land as merge commits, so every commit subject on the branch reaches
+  `main` and semantic-release reads each one. The PR title becomes the merge
+  commit's message; the PR body stays on GitHub.
 - Never `git stash` in a shared checkout: the stash is shared by every
   worktree. Use a WIP commit on your own branch.
 - The owner's November Astra artwork is in [the visual handoff](../docs/design-pass/astra-2026-11-01/README.md). Codex assists imagery/design; Claude continues the active feature and watch PRs. Importing references does not select an icon or renderer.

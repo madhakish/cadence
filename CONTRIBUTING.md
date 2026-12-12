@@ -137,8 +137,8 @@ semantic-release on `main`:
 - `fix!:` / `feat!:` / `BREAKING CHANGE:` → major
 - `docs:` / `test:` / `ci:` / `chore:` / `refactor:` / `style:` → no release
 
-The **squash subject** is what semantic-release reads, so it must carry the
-correct meaning for the whole PR. Never create release tags or hand-edit
+PRs land as merge commits, so semantic-release reads **every commit subject**
+on the branch, and each must carry the correct meaning for its change. Never create release tags or hand-edit
 versions — semantic-release owns them.
 
 ## Done

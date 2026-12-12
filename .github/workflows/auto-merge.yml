@@ -30,11 +30,11 @@ jobs:
         run: echo "::notice::AUTO_MERGE_TOKEN is not set; auto-merge skipped so merges keep starting main CI."
       # No checkout: the write token never executes pull-request code.
       # GitHub's required checks and review blocks remain the merge authority.
-      - name: Enable squash auto-merge for the observed PR head
+      - name: Enable merge-commit auto-merge for the observed PR head
         if: env.AUTO_MERGE_TOKEN != ''
         env:
           GH_TOKEN: ${{ env.AUTO_MERGE_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA"
+        run: gh pr merge "$PR_NUMBER" --repo "$GH_REPO" --auto --merge --match-head-commit "$HEAD_SHA"
