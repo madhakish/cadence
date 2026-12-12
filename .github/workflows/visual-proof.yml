@@ -144,7 +144,9 @@ jobs:
     name: Capture native ${{ matrix.width }} pt
     needs: gate
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Boot, build, and the eight UI tests can exceed 30 minutes on a
+    # hosted runner. The result bundle must finish before screenshot export.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
