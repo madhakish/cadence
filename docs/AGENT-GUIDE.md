@@ -485,8 +485,8 @@ signing, migration, or secret controls to make CI convenient.
   result bundles, packaged apps, secrets, or personal exports.
 - Update `README.md` for developer-facing setup/feature changes and `docs/` for
   user-facing or data-contract behavior.
-- Use Conventional Commits intentionally. The final merge/squash subject must
-  carry the correct semantic-release meaning.
+- Use Conventional Commits intentionally. PRs land as merge commits, so every
+  commit subject on the branch must carry the correct semantic-release meaning.
 
 ## Definition of done
 
