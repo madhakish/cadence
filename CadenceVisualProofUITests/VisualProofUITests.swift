@@ -158,12 +158,21 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(resume.waitForExistence(timeout: 8))
         resume.tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
-        XCTAssertTrue(scrollUntilVisible(inspect))
+        let bottomBar = element("session-bottom-bar")
+        XCTAssertTrue(bottomBar.waitForExistence(timeout: 5))
+        let top = app.navigationBars["Lower Forge"].frame.maxY
+        let viewport = CGRect(x: window.minX, y: top, width: window.width,
+                              height: bottomBar.frame.minY - top)
+        // XCTest can report a button as hittable while the persistent workout
+        // controls intercept a tap. Bring its entire frame above the bar.
+        revealRootListRows([inspect], viewport: viewport)
         XCTAssertTrue(inspect.isHittable)
         inspect.tap()
-        XCTAssertTrue(app.navigationBars["Back Squat"].waitForExistence(timeout: 5))
 
         let artwork = element("barbell-inspection-artwork")
+        let opened = artwork.waitForExistence(timeout: 5)
+        if !opened { capture("workout-custom-stack-inspector-unavailable-iphone") }
+        XCTAssertTrue(opened, "The workout's inspect button must open its loaded bar")
         let toggle = app.buttons["barbell-explode-toggle"]
         let denominations = ["20 kg", "1.125 kg", "1.125 lb"]
         for state in ["Assembled", "Exploded"] {
