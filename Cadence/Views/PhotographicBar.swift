@@ -290,7 +290,11 @@ struct PhotographicBar {
             guard end > start else { continue }
             let black = name == "PhotoShaft" && PlateTheme.description(theme).barFinish == .blackOxide
             guard let image = PhotoEquipment.hardware(name, darkened: black) else { continue }
-            segment(context, from: start, to: end, radius: radius, image: image, fullStart: a, fullEnd: b, reversed: a > 0)
+            if name == "PhotoShoulder" {
+                drawShoulder(context, from: a, to: b, radius: radius, image: image)
+            } else {
+                segment(context, from: start, to: end, radius: radius, image: image, fullStart: a, fullEnd: b, reversed: a > 0)
+            }
         }
         // Only the near end looks into the camera. This is the outer Olympic
         // endcap, never a hub/plug repeated on every plate.
@@ -300,6 +304,22 @@ struct PhotographicBar {
             endcap.draw(in: CGRect(x: p.centre.x - height * 0.25, y: p.centre.y - height / 2,
                                    width: height * 0.5, height: height))
         }
+    }
+
+    private func drawShoulder(_ context: CGContext, from start: CGFloat, to end: CGFloat,
+                              radius: CGFloat, image: UIImage) {
+        let a = pose(start, expandedX: start), b = pose(end, expandedX: end)
+        let dx = b.centre.x - a.centre.x, dy = b.centre.y - a.centre.y
+        let height = radius * (a.scale + b.scale)
+        // The axial span describes the body. The oblique view also sees the
+        // circular end face, which extends past that span in the photograph.
+        let width = hypot(dx, dy) + height * PhotoEquipment.faceAspect
+        context.saveGState()
+        context.translateBy(x: (a.centre.x + b.centre.x) / 2, y: (a.centre.y + b.centre.y) / 2)
+        context.rotate(by: atan2(dy, dx))
+        if start > 0 { context.scaleBy(x: -1, y: 1) }
+        image.draw(in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+        context.restoreGState()
     }
 
     private func drawCollar(at x: CGFloat, expandedX: CGFloat, context: CGContext) {

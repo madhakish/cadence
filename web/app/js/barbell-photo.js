@@ -206,6 +206,16 @@ function cylinder(root, name, part, from, to, radius, dark = false) {
   }));
 }
 
+function shoulder(art, from, to, radius, far) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const height = radius * (from.scale + to.scale);
+  const width = Math.hypot(dx, dy) + height * FACE_RATIO;
+  art.append(photo("PhotoShoulder", { x: -width / 2, y: -height / 2, width, height }, {
+    class: far ? "barbell-shoulder" : "barbell-shoulder-near",
+    transform: `translate(${(from.x + to.x) / 2} ${(from.y + to.y) / 2}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) scale(${far ? -1 : 1} 1)`,
+  }));
+}
+
 // Study 03's lock has a closed lever and a punched-through aperture. Its
 // near opening and the plate-side end of the lock are independently registered.
 function fittedLock(art, rear, side, onSleeve) {
@@ -353,10 +363,10 @@ export function photographicBar(solution, style, explode = false, theme = "custo
     hardware("PhotoSleeve", "sleeve", bar.shoulderEnd, end, bar.sleeveRadius);
     if (collar.length) fittedLock(art, point(collar.right), 1, collar.right < end);
     paintSide(1);
-    hardware("PhotoShoulder", "shoulder", bar.shaftHalfLength, bar.shoulderEnd, bar.shoulderRadius);
+    shoulder(art, point(bar.shaftHalfLength), point(bar.shoulderEnd), bar.shoulderRadius, true);
   }
   hardware("PhotoShaft", "shaft", -bar.shaftHalfLength, bar.shaftHalfLength, bar.shaftRadius, plateThemeDescription(theme).barFinish === "blackOxide");
-  hardware("PhotoShoulder", "shoulder-near", -bar.shoulderEnd, -bar.shaftHalfLength, bar.shoulderRadius);
+  shoulder(art, point(-bar.shoulderEnd), point(-bar.shaftHalfLength), bar.shoulderRadius, false);
   hardware("PhotoSleeve", "sleeve-near", -end, -bar.shoulderEnd, bar.sleeveRadius);
   paintSide(-1);
   // The bore is open. Cover only the part of the near sleeve that actually
