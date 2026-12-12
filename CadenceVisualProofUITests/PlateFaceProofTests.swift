@@ -37,7 +37,23 @@ final class PlateFaceProofTests: XCTestCase {
             }
             if category == "UICTContentSizeCategoryL" {
                 let inspect = app.descendants(matching: .any)["expand-loaded-bar"].firstMatch
-                for _ in 0..<8 where !inspect.isHittable { app.swipeDown() }
+                let window = app.windows.firstMatch.frame
+                let top = app.navigationBars["Plates"].frame.maxY
+                let viewport = CGRect(x: window.minX, y: top, width: window.width,
+                                      height: window.maxY - top - 34)
+                let origin = app.coordinate(withNormalizedOffset: .zero)
+                let start = origin.withOffset(CGVector(dx: viewport.midX, dy: viewport.midY))
+                for _ in 0..<16 {
+                    let frame = inspect.exists ? inspect.frame : .zero
+                    if !frame.isEmpty, viewport.contains(frame) { break }
+                    // A hittable sliver can sit above the navigation bar. Move
+                    // the full button into the list with a drag that has no fling.
+                    let delta: CGFloat = frame.maxY > viewport.maxY ? -80 : 80
+                    let end = origin.withOffset(CGVector(dx: viewport.midX, dy: viewport.midY + delta))
+                    start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+                }
+                XCTAssertTrue(inspect.exists)
+                XCTAssertTrue(viewport.contains(inspect.frame), "The inspector button fits below the navigation bar")
                 XCTAssertTrue(inspect.isHittable)
                 inspect.tap()
                 let artwork = app.descendants(matching: .any)["barbell-inspection-artwork"].firstMatch
