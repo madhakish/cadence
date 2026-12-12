@@ -224,19 +224,27 @@ final class VisualProofUITests: XCTestCase {
         assertInspectorState("Assembled", button: toggle)
 
         app.navigationBars["Loaded bar"].buttons["Done"].tap()
+        let window = app.windows.firstMatch.frame
+        let top = app.navigationBars["Plates"].frame.maxY
+        let calculatorViewport = CGRect(x: window.minX, y: top, width: window.width,
+                                        height: window.maxY - top)
+        // A fling can pass a lazy row between checks at 375 pt.
+        func tapCalculatorRow(_ row: XCUIElement, scrollingBy distance: CGFloat) {
+            for _ in 0..<12 {
+                if row.isHittable && calculatorViewport.contains(row.frame) { break }
+                scrollRootList(by: distance, viewport: calculatorViewport)
+            }
+            let visible = row.isHittable && calculatorViewport.contains(row.frame)
+            if !visible { capture("calculator-control-unreachable") }
+            XCTAssertTrue(visible, "Calculator control \(row) at \(row.frame) must fit inside \(calculatorViewport)")
+            row.tap()
+        }
         let equipment = app.buttons["Equipment & loading"]
-        for _ in 0..<10 where !equipment.isHittable { app.swipeUp() }
-        XCTAssertTrue(equipment.isHittable)
-        equipment.tap()
+        tapCalculatorRow(equipment, scrollingBy: -100)
         let bumper = app.segmentedControls.buttons["Bumper"]
-        // On a 375-point phone the disclosure can open at the bottom with
-        // its controls still below the viewport.
-        for _ in 0..<4 where !bumper.isHittable { app.swipeUp() }
-        XCTAssertTrue(bumper.isHittable)
-        bumper.tap()
-        for _ in 0..<10 where !inspect.isHittable { app.swipeDown() }
-        XCTAssertTrue(inspect.isHittable)
-        inspect.tap()
+        tapCalculatorRow(bumper, scrollingBy: -100)
+        XCTAssertTrue(bumper.isSelected, "The calculator must switch to bumpers")
+        tapCalculatorRow(inspect, scrollingBy: 100)
         XCTAssertTrue(toggle.waitForExistence(timeout: 3))
         toggle.tap()
         assertInspectorState("Exploded", button: toggle)
@@ -244,16 +252,16 @@ final class VisualProofUITests: XCTestCase {
 
         app.navigationBars["Loaded bar"].buttons["Done"].tap()
         let reference = app.buttons["Plate reference"]
-        for _ in 0..<10 where !reference.isHittable { app.swipeUp() }
-        XCTAssertTrue(reference.isHittable)
-        reference.tap()
+        tapCalculatorRow(reference, scrollingBy: -100)
         let pounds = app.segmentedControls.buttons["Pounds"]
-        for _ in 0..<4 where !pounds.isHittable { app.swipeUp() }
-        XCTAssertTrue(pounds.isHittable)
-        pounds.tap()
+        tapCalculatorRow(pounds, scrollingBy: -100)
+        XCTAssertTrue(pounds.isSelected, "The reference must switch to pounds")
         let firstPlate = element("plate-reference-55-lb")
-        for _ in 0..<4 where !firstPlate.isHittable { app.swipeUp() }
-        XCTAssertTrue(firstPlate.isHittable)
+        for _ in 0..<8 {
+            if firstPlate.isHittable && calculatorViewport.contains(firstPlate.frame) { break }
+            scrollRootList(by: -100, viewport: calculatorViewport)
+        }
+        XCTAssertTrue(firstPlate.isHittable && calculatorViewport.contains(firstPlate.frame))
         XCTAssertTrue(firstPlate.label.contains("55 lb"))
         capture("after-07b-astra-pound-plate-reference-iphone")
         verifyLargeTextInspectorFraming()
