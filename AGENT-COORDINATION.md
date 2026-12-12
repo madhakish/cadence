@@ -22,8 +22,7 @@ and a few words where they help, not through status posts.
   `Closes #N` when the PR finishes it or `Refs #N` otherwise; do not open an
   issue just to have one.
 - Keep the PR description current: what changed and why, what you checked,
-  what is left. It becomes the squash commit body and it is the handoff, so
-  skip separate status comments.
+  what is left. It is the handoff, so skip separate status comments.
 - Comment when someone needs to know or decide something: a blocker, a
   question, a change of plan, or a finding on another agent's PR.
 - Do not push to another agent's branch unless its PR says it was handed off.
@@ -32,9 +31,11 @@ and a few words where they help, not through status posts.
 
 ## When you stop
 
-- Finished: mark the PR ready and run `gh pr merge <n> --squash --auto`. It
-  merges when the required checks pass. The PR title is the squash subject and
-  sets the release, so make it a correct Conventional Commit.
+- Finished: mark the PR ready and run `gh pr merge <n> --merge --auto`. It
+  merges when the required checks pass. A merge commit keeps every commit on
+  the branch, and semantic-release reads each commit subject to set the
+  release, so make every commit subject a correct Conventional Commit. The PR
+  title must be one too; it becomes the merge commit's message.
 - Unfinished: leave the PR in draft with a description that says what is done,
   what is next and how to check it. Anyone can pick it up from there.
 - If you hit something the next agent would trip over, such as a slow job, a

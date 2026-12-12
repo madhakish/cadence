@@ -6,10 +6,10 @@ not prove that work is complete.
 
 ## Pull request contract
 
-The squash commit takes the PR title as its subject and the PR body as its
-message, and semantic-release reads the subject to choose the release. The
-required `PR contract` check therefore validates one thing: the title is a
-Conventional Commit (`fix(watch): ...`, `feat!: ...`, `ci: ...`). It reruns
+PRs land as merge commits. semantic-release reads the subject of every commit
+on the branch to choose the release, and the merge commit takes the PR title as
+its message. The required `PR contract` check validates one thing: the title is
+a Conventional Commit (`fix(watch): ...`, `feat!: ...`, `ci: ...`). It reruns
 when the title is edited, without rerunning the app pipeline. The body is
 free prose; the [template](../.github/pull_request_template.md) suggests
 "what and why" and "checks".
