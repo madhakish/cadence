@@ -190,11 +190,16 @@ final class VisualProofUITests: XCTestCase {
             let collars = artwork.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Collars, 2 lb")).firstMatch
             XCTAssertTrue(collars.exists)
             capture("workout-custom-stack-\(state.lowercased())-iphone")
-            if state == "Assembled" { toggle.tap() }
+            if state == "Assembled" {
+                let inspector = app.scrollViews.containing(.button, identifier: "barbell-explode-toggle").firstMatch
+                let workoutBar = inspector.staticTexts["15 kg bar, 20 kg + 1.125 kg + 1.125 lb / side"]
+                XCTAssertTrue(workoutBar.exists, "The inspector shows the selected bar and exact sleeve load")
+                XCTAssertTrue(inspector.frame.intersection(window).contains(workoutBar.frame),
+                              "The bar and sleeve readout fits inside the assembled inspector")
+                capture("workout-custom-stack-bar-and-plates-iphone")
+                toggle.tap()
+            }
         }
-        let workoutBar = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "15 kg bar")).firstMatch
-        XCTAssertTrue(scrollUntilVisible(workoutBar), "The inspector must show the workout's bar override")
-        capture("workout-custom-stack-bar-and-plates-iphone")
         app.navigationBars["Back Squat"].buttons["Done"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 5),
                       "Closing the bar inspector returns to the workout")
