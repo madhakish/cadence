@@ -305,6 +305,21 @@ enum VisualProofSeed {
                 context: context
             )
         }
+
+        if ProcessInfo.processInfo.arguments.contains("--plate-proof=workout-custom-stack") {
+            let bar = Bar.bar15kg
+            let plates = [Plate(value: 20, unit: .kg), Plate(value: 1.125, unit: .kg), Plate(value: 1.125, unit: .lb)]
+            gym.plateToggles = plates.map { PlateToggle(plate: $0) }
+            gym.collarWeightLb = 2
+            squat.stationDenomination = nil
+            squatEntry.barID = bar.id
+            let weightLb = bar.lb + gym.collarWeightLb + 2 * plates.reduce(0) { $0 + $1.lb }
+            for set in squatEntry.prescribedSets where set.status == .planned {
+                set.weightLb = weightLb
+                set.plannedWeightLb = weightLb
+                set.targetWeightLb = weightLb
+            }
+        }
     }
 
     private static func addHistoricalSquatSessions(

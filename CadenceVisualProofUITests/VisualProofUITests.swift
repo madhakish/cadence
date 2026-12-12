@@ -150,6 +150,41 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(element("exercise-detail-screen").waitForExistence(timeout: 6))
         XCTAssertTrue(app.staticTexts["60 lb each"].exists)
         XCTAssertFalse(app.buttons["expand-loaded-bar"].exists)
+
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--today-load-basis-proof" }
+        app.launchArguments.append("--plate-proof=workout-custom-stack")
+        app.launch()
+        XCTAssertTrue(resume.waitForExistence(timeout: 8))
+        resume.tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        XCTAssertTrue(scrollUntilVisible(inspect))
+        XCTAssertTrue(inspect.isHittable)
+        inspect.tap()
+        XCTAssertTrue(app.navigationBars["Back Squat"].waitForExistence(timeout: 5))
+
+        let artwork = element("barbell-inspection-artwork")
+        let toggle = app.buttons["barbell-explode-toggle"]
+        let denominations = ["20 kg", "1.125 kg", "1.125 lb"]
+        for state in ["Assembled", "Exploded"] {
+            assertInspectorState(state, button: toggle)
+            XCTAssertTrue(artwork.label.contains("130.5 lb / 59.2 kg"), artwork.label)
+            for side in ["left", "right"] {
+                for (index, denomination) in denominations.enumerated() {
+                    let plate = artwork.staticTexts["barbell-plate-\(side)-\(index)"]
+                    XCTAssertTrue(plate.exists)
+                    XCTAssertTrue(plate.label.hasPrefix("\(denomination) plate"), plate.label)
+                }
+                XCTAssertFalse(artwork.staticTexts["barbell-plate-\(side)-3"].exists)
+            }
+            let collars = artwork.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Collars, 2 lb")).firstMatch
+            XCTAssertTrue(collars.exists)
+            capture("workout-custom-stack-\(state.lowercased())-iphone")
+            if state == "Assembled" { toggle.tap() }
+        }
+        let workoutBar = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "15 kg bar")).firstMatch
+        XCTAssertTrue(scrollUntilVisible(workoutBar), "The inspector must show the workout's bar override")
+        capture("workout-custom-stack-bar-and-plates-iphone")
     }
 
     func test03ExercisePaneAndPreservedAnatomy() {
