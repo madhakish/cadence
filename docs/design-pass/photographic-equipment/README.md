@@ -10,6 +10,8 @@ Studies 03–07 supply the original blue rubber face and tread, black rubber, la
 
 The native and web compositors use the same PNGs and registered stage JPEGs. They read the ordered plate records, real bar dimensions and collar configuration. The stamped marks for 45 lb, 20 kg and 15 kg come from the studies. Other weights, including custom fractions, are printed from the actual value and unit. The plate guide, rack inventory, set markers, assembled bar and exploded sleeve use the same product art. [Web equipment notes](../astra-native-ui/WEB-EQUIPMENT.md)
 
+When the current rack produces a different weight from the saved set, Today and compact workout views label the pictured total as the rack load.
+
 ## Simulator and browser captures
 
 The iPhone 18 Pro simulator on iOS 27.2 produced 22 native equipment captures. The comparison above shows a 45 lb bar with one 45 lb bumper per side and a configured 1 lb pair of collars. The bare 135 lb configuration omits the clamps. The rubber on the iPhone reads slightly brighter than the reference under the rim highlight. [Original collared capture](proof/iphone-one-pair-with-collars.png)

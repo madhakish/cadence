@@ -98,6 +98,20 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(plannedSquat.label.contains("Each side:"), plannedSquat.label)
         XCTAssertFalse(plannedDeadlift.label.contains("Each side:"), plannedDeadlift.label)
         XCTAssertTrue(heroPlate.exists, "The squat's planned total should show its loaded bar")
+
+        // Changing the available plates leaves the open session's captured
+        // weight in place. The new stack needs its own visible total.
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--today-load-basis-proof" }
+        app.launchArguments.append("--plate-proof=workout-rack-mismatch")
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+        let squat = app.buttons["today-session-lift-Back Squat"]
+        revealRootListRows([squat])
+        XCTAssertTrue(squat.label.contains("138.7 lb"), squat.label)
+        XCTAssertTrue(squat.label.contains("Rack load 133.2 lb"), squat.label)
+        XCTAssertTrue(squat.label.contains("20 kg"), squat.label)
+        capture("after-01f-home-rack-load-iphone")
     }
 
     func test02CurrentSessionAndExactPlateStack() {

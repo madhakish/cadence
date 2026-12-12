@@ -1239,6 +1239,9 @@ private struct HeroLiftLine<Detail: View>: View {
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                         .foregroundStyle(HeroInk.steel)
                 }
+                if let plates {
+                    RackLoadCaption(solution: plates.solution)
+                }
             }
             let stack = plates.flatMap { $0.solution.loadout.perSide.isEmpty ? nil : $0 }
             if stacked {

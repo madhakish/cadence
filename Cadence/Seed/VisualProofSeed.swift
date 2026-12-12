@@ -197,6 +197,8 @@ enum VisualProofSeed {
         } else if scenario == "unreachable" {
             gym.plateToggles = Plate.allStandard.map { PlateToggle(plate: $0, enabled: $0.unit == .lb && $0.value == 45) }
             gym.loadingPolicy = .exact
+        } else if scenario == "workout-rack-mismatch" {
+            gym.plateToggles = [PlateToggle(plate: Plate(value: 20, unit: .kg))]
         }
     }
 

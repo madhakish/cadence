@@ -83,6 +83,9 @@ struct BarbellView: View {
             if showsReadout && !solution.loadout.perSide.isEmpty {
                 PlateStackReadout(loadout: solution.loadout)
             }
+            if presentation == .compactSide {
+                RackLoadCaption(solution: solution)
+            }
         }
         .opacity(emphasis == .muted ? 0.85 : 1)
         .accessibilityLabel("Assembled bar, \(Weight.both(lb: solution.loadout.totalLb))")
@@ -106,6 +109,20 @@ struct BarbellView: View {
             Text(loadout.collarLb > 0 ? "Bar + collars" : "Bar only")
         } else if loadout.collarLb > 0 {
             Text("Collars, \(Weight.both(lb: loadout.collarLb)) total")
+        }
+    }
+}
+
+/// Names the stack shown when the current rack cannot match the set total.
+struct RackLoadCaption: View {
+    let solution: PlateSolution
+
+    var body: some View {
+        let shown = Weight.both(lb: solution.loadout.totalLb)
+        if shown != Weight.both(lb: solution.targetLb) {
+            Text("Rack load \(shown)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.warn)
         }
     }
 }
