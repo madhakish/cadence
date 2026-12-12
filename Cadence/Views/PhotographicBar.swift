@@ -226,16 +226,15 @@ struct PhotographicBar {
                            tilt: lobe.tilt, opacity: lobe.opacity * (1 - progress))
                 }
             }
-            if progress > 0 {
-                for item in sleeve {
-                    let foot = footprint(item)
-                    let gap = 1 - item.disc.radius / restingRadius
-                    for lobe in lobes.prefix(2) {
-                        shadow(context, at: CGPoint(x: foot.x + (lobe.dx - gap * 0.16) * item.diameter,
-                                                   y: foot.y + lobe.dy * item.diameter),
-                               rx: lobe.rx * item.diameter, ry: (lobe.ry + gap * 0.09) * item.diameter,
-                               tilt: lobe.tilt, opacity: lobe.opacity * progress * (1 - 0.85 * gap))
-                    }
+            guard progress > 0 else { continue }
+            for item in sleeve {
+                let foot = footprint(item)
+                let gap = 1 - item.disc.radius / restingRadius
+                for lobe in lobes.prefix(2) {
+                    shadow(context, at: CGPoint(x: foot.x + (lobe.dx - gap * 0.16) * item.diameter,
+                                               y: foot.y + lobe.dy * item.diameter),
+                           rx: lobe.rx * item.diameter, ry: (lobe.ry + gap * 0.09) * item.diameter,
+                           tilt: lobe.tilt, opacity: lobe.opacity * progress * (1 - 0.85 * gap))
                 }
             }
         }

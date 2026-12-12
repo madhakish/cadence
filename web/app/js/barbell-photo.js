@@ -297,25 +297,24 @@ function drawShadows(art, defs, scene, id, end) {
     y: (disc.y + disc.back.y) / 2 + (exploded ? 238 : support * disc.scale) + .015 * disc.ry,
     diameter: 2 * disc.ry,
   });
+  if (exploded) {
+    for (const disc of discs) {
+      const foot = footprint(disc), gap = 1 - disc.radius / support;
+      for (const [dx, dy, rx, ry, angle, opacity] of nearShadow.slice(0, 2)) {
+        ellipse(foot.x + (dx - gap * .16) * foot.diameter, foot.y + dy * foot.diameter,
+          rx * foot.diameter, (ry + gap * .09) * foot.diameter, angle, opacity * (1 - .85 * gap));
+      }
+    }
+    return;
+  }
   for (const [side, profile] of [[-1, nearShadow], [1, farShadow]]) {
-    const sleeve = discs.filter(disc => disc.side === side);
-    if (exploded) {
-      for (const disc of sleeve) {
-        const foot = footprint(disc), gap = 1 - disc.radius / support;
-        for (const [dx, dy, rx, ry, angle, opacity] of profile.slice(0, 2)) {
-          ellipse(foot.x + (dx - gap * .16) * foot.diameter, foot.y + dy * foot.diameter,
-            rx * foot.diameter, (ry + gap * .09) * foot.diameter, angle, opacity * (1 - .85 * gap));
-        }
-      }
-    } else {
-      const supporting = sleeve.filter(disc => disc.radius >= support - 1);
-      if (!supporting.length) continue;
-      const a = footprint(supporting[0]), b = footprint(supporting.at(-1));
-      const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, diameter = (a.diameter + b.diameter) / 2;
-      for (const [dx, dy, rx, ry, angle, opacity] of profile) {
-        ellipse(x + dx * diameter, y + dy * diameter, rx * diameter + Math.abs(a.x - b.x) / 2,
-          ry * diameter, angle, opacity);
-      }
+    const supporting = discs.filter(disc => disc.side === side && disc.radius >= support - 1);
+    if (!supporting.length) continue;
+    const a = footprint(supporting[0]), b = footprint(supporting.at(-1));
+    const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, diameter = (a.diameter + b.diameter) / 2;
+    for (const [dx, dy, rx, ry, angle, opacity] of profile) {
+      ellipse(x + dx * diameter, y + dy * diameter, rx * diameter + Math.abs(a.x - b.x) / 2,
+        ry * diameter, angle, opacity);
     }
   }
 }
