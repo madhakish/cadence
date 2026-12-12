@@ -983,8 +983,10 @@ final class VisualProofUITests: XCTestCase {
         let submitSearch = app.buttons["exercise-search-done"]
         XCTAssertTrue(submitSearch.waitForExistence(timeout: 5))
         submitSearch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Submitting search must leave the results unobstructed")
         let add = app.buttons["Add Back Squat to Favorites"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        revealRootListRows([add])
+        XCTAssertTrue(add.isHittable, "The library favorite button must accept a tap")
         add.tap()
         let remove = app.buttons["Remove Back Squat from Favorites"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
