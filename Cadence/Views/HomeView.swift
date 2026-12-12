@@ -253,8 +253,8 @@ struct HomeView: View {
         let tracking = workoutClock.isTracking(sessionID: open.id)
         let title = sessionTitle(open)
         let gym = gyms.first { $0.id == open.gymID } ?? defaultGym
-        let topBar = actionFirst ? nil : open.orderedExercises.lazy.compactMap { sessionLoadedBar($0, gym: gym) }.first
-        if let topBar { HeroBarImage(loaded: topBar) }
+        let topBar = dynamicTypeSize.isAccessibilitySize ? nil
+            : open.orderedExercises.lazy.compactMap { sessionLoadedBar($0, gym: gym) }.first
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 HeroKicker(text: tracking ? (workoutClock.isPaused ? "Paused" : "In progress") : "Open session",
@@ -282,9 +282,10 @@ struct HomeView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(HeroInk.steel)
         }
-        .padding(.top, topBar == nil ? 18 : 4).padding(.bottom, 10)
-        .heroBand(topBar == nil ? .edge : .none)
-        if actionFirst { resumeAction(open, title: title, closing: false) }
+        .padding(.top, 18).padding(.bottom, 10)
+        .heroBand(.edge)
+        resumeAction(open, title: title)
+        if let topBar { HeroBarImage(loaded: topBar) }
         ForEach(open.orderedExercises) { entry in
             let name = entry.exercise?.name ?? "Exercise"
             let line = sessionLine(entry)
@@ -298,15 +299,9 @@ struct HomeView: View {
             .accessibilityHint("Shows exercise history, program cycle, and settings")
             .heroBand(.rule)
         }
-        if !actionFirst { resumeAction(open, title: title, closing: true) }
     }
 
-    /// At accessibility text sizes the hero's picture gives way and the
-    /// primary action moves up under the day name: the lift rows alone are
-    /// taller than a phone there, and Start/Resume must never need a scroll.
-    private var actionFirst: Bool { dynamicTypeSize.isAccessibilitySize }
-
-    private func resumeAction(_ open: WorkoutSession, title: String, closing: Bool) -> some View {
+    private func resumeAction(_ open: WorkoutSession, title: String) -> some View {
         HStack(spacing: 8) {
             Button { activeSession = open } label: {
                 HeroActionLabel(title: "Resume workout")
@@ -337,16 +332,16 @@ struct HomeView: View {
             .accessibilityIdentifier("session-actions")
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 12).padding(.bottom, closing ? 20 : 14)
-        .heroBand(.none, bottomEdge: closing)
+        .padding(.top, 12).padding(.bottom, 14)
+        .heroBand(.none)
     }
 
     @ViewBuilder
     private func startHero(_ program: Program, _ day: ProgramDay) -> some View {
         let name = workoutName(program, day)
         // Today's top lift, loaded: the day's first barbell slot at its plan.
-        let topBar: LoadedBar? = actionFirst || program.tfhPolicyData != nil ? nil : day.orderedLifts.lazy.compactMap { planLoadedBar(program, $0) }.first
-        if let topBar { HeroBarImage(loaded: topBar) }
+        let topBar: LoadedBar? = dynamicTypeSize.isAccessibilitySize || program.tfhPolicyData != nil ? nil
+            : day.orderedLifts.lazy.compactMap { planLoadedBar(program, $0) }.first
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .center) {
                 HeroKicker(text: program.currentWeek == ProgramProgression.deloadWeek ? "Deload · light work" : "Next workout",
@@ -376,9 +371,10 @@ struct HomeView: View {
             // Program and cycle are the section header right below the
             // band; the picture earned the line this used to take.
         }
-        .padding(.top, topBar == nil ? 18 : 4).padding(.bottom, 10)
-        .heroBand(topBar == nil ? .edge : .none)
-        if actionFirst { startAction(program, day, name: name, closing: false) }
+        .padding(.top, 18).padding(.bottom, 10)
+        .heroBand(.edge)
+        startAction(program, day, name: name)
+        if let topBar { HeroBarImage(loaded: topBar) }
         if program.tfhPolicyData != nil {
             ForEach(day.orderedLifts) { lift in
                 TFHSlotPlanView(program: program, slotID: lift.id, name: lift.exerciseName)
@@ -427,17 +423,16 @@ struct HomeView: View {
                 .padding(.vertical, 8)
                 .heroBand(.rule)
         }
-        if !actionFirst { startAction(program, day, name: name, closing: true) }
     }
 
-    private func startAction(_ program: Program, _ day: ProgramDay, name: String, closing: Bool) -> some View {
+    private func startAction(_ program: Program, _ day: ProgramDay, name: String) -> some View {
         Button { startProgramDay(program, day) } label: {
             HeroActionLabel(title: "Start \(name)")
         }
         .primaryActionStyle()
         .accessibilityIdentifier("start-today")
-        .padding(.top, 12).padding(.bottom, closing ? 20 : 14)
-        .heroBand(.none, bottomEdge: closing)
+        .padding(.top, 12).padding(.bottom, 14)
+        .heroBand(.none)
     }
 
     /// One day of the current rotation. Only the next day is a control (its
@@ -1298,7 +1293,7 @@ private enum HeroRule { case edge, rule, none }
 private extension View {
     /// A row of the Today band: brushed steel edge to edge, hairlines instead
     /// of a card outline, system separators off so the rules are ours.
-    func heroBand(_ top: HeroRule, bottomEdge: Bool = false) -> some View {
+    func heroBand(_ top: HeroRule) -> some View {
         listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
             .listRowSeparator(.hidden)
             .listRowBackground(
@@ -1309,9 +1304,6 @@ private extension View {
                                 .frame(height: top == .edge ? 1 : 0.5)
                                 .padding(.leading, top == .edge ? 0 : 20)
                         }
-                    }
-                    .overlay(alignment: .bottom) {
-                        if bottomEdge { Theme.hairline.frame(height: 1) }
                     }
             )
     }
