@@ -714,7 +714,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
         app.buttons["resume-session"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
-        try auditSurface("current-session")
+        try auditSurface("current-session", separateChecks: true)
 
         // The session is a full-screen cover with no floating button; a fresh
         // launch lands on Today, where the calculator is one tap away.
@@ -727,7 +727,7 @@ final class VisualProofUITests: XCTestCase {
         try auditSurface("plate-calculator")
     }
 
-    private func auditSurface(_ name: String) throws {
+    private func auditSurface(_ name: String, separateChecks: Bool = false) throws {
         var issues: [String] = []
         var advisories: [String] = []
         // Judged against the app's surface, not system chrome or artwork:
@@ -755,11 +755,11 @@ final class VisualProofUITests: XCTestCase {
             !barOwn.contains(frame) && chrome.contains(where: { $0.intersects(frame) })
         }
         let nonInteractive: [XCUIElement.ElementType] = [.staticText, .other, .progressIndicator, .image]
-        let types: XCUIAccessibilityAuditType = [
+        let types: [XCUIAccessibilityAuditType] = [
             .sufficientElementDescription, .hitRegion, .contrast, .dynamicType,
             .trait, .elementDetection,
         ]
-        try app.performAccessibilityAudit(for: types) { issue in
+        let recordIssue: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             let element = issue.element
             let identifier = element?.identifier ?? ""
             if issue.auditType == .contrast, let frame = element?.frame,
@@ -785,6 +785,13 @@ final class VisualProofUITests: XCTestCase {
                 issues.append(line)
             }
             return true // keep collecting; the assertion below reports the full list
+        }
+        // XCTest can time out auditing the entire workout in one call.
+        // Run every check under its own audit deadline on that screen.
+        let groups = separateChecks ? types : [types.reduce(into: []) { $0.formUnion($1) }]
+        for group in groups {
+            print("Accessibility audit on \(name), types \(group.rawValue)")
+            try app.performAccessibilityAudit(for: group, recordIssue)
         }
         capture("after-12-audit-\(name)-iphone")
         if !advisories.isEmpty {
