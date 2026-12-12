@@ -34,7 +34,8 @@ struct PhotographicBar {
         self.expanded = BarbellInspector.layout(loadout: loadout, style: style, explode: 1, theme: theme)
         let near = expanded.discs.filter { $0.side < 0 }
         self.progress = near.isEmpty ? 0 : min(1, max(0, progress))
-        let restingRadius = max(layout.bar.shoulderRadius, layout.collar.radius, layout.discs.map(\.radius).max() ?? 0)
+        let restingRadius = max(layout.bar.shoulderRadius, layout.collar.length > 0 ? layout.collar.radius : 0,
+                               layout.discs.map(\.radius).max() ?? 0)
 
         self.restingRadius = restingRadius
 
@@ -158,20 +159,86 @@ struct PhotographicBar {
         background.draw(in: stage)
     }
 
-    private static let shadowGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-        colors: [UIColor.black.withAlphaComponent(0.72).cgColor, UIColor.black.withAlphaComponent(0.27).cgColor,
-                 UIColor.clear.cgColor] as CFArray, locations: [0, 0.48, 1])!
+    private struct ShadowLobe {
+        let dx, dy, rx, ry, tilt, opacity: CGFloat
 
-    private func shadow(_ context: CGContext, at centre: CGPoint, width: CGFloat, height: CGFloat, opacity: CGFloat) {
-        guard width > 0, height > 0 else { return }
+        init(_ dx: CGFloat, _ dy: CGFloat, _ rx: CGFloat, _ ry: CGFloat, _ tilt: CGFloat, _ opacity: CGFloat) {
+            self.dx = dx
+            self.dy = dy
+            self.rx = rx
+            self.ry = ry
+            self.tilt = tilt
+            self.opacity = opacity
+        }
+    }
+
+    // Fitted to the difference between Astra 03 and the registered empty oak
+    // platform. Offsets and radii are fractions of the projected plate diameter.
+    // The far mat and the oak both receive light through a wider, weaker edge.
+    private static let nearShadow = [
+        ShadowLobe(-0.45, 0.05, 0.48, 0.29, 0.24, 0.45),
+        ShadowLobe(0.01, 0.00, 0.45, 0.30, 0.14, 0.85),
+        ShadowLobe(0.25, 0.075, 0.47, 0.06, 0.32, 0.48),
+    ]
+    private static let farShadow = [
+        ShadowLobe(-0.20, 0.015, 0.74, 0.27, 0.36, 0.32),
+        ShadowLobe(0.22, 0.03, 0.90, 0.10, 0.09, 0.35),
+        ShadowLobe(0.02, 0.007, 0.25, 0.034, 0.21, 0.95),
+    ]
+    private static let shadowGradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+        colors: [1.0, 0.85, 0.38, 0.0].map { UIColor.black.withAlphaComponent($0).cgColor } as CFArray,
+        locations: [0, 0.3, 0.65, 1])!
+
+    private func shadow(_ context: CGContext, at centre: CGPoint, rx: CGFloat, ry: CGFloat,
+                        tilt: CGFloat, opacity: CGFloat) {
+        guard rx > 0, ry > 0, opacity > 0 else { return }
         context.saveGState()
         context.setAlpha(opacity)
         context.translateBy(x: centre.x, y: centre.y)
-        context.rotate(by: -0.075)
-        context.scaleBy(x: width / 2, y: height / 2)
+        context.rotate(by: tilt)
+        context.scaleBy(x: rx, y: ry)
         context.drawRadialGradient(Self.shadowGradient, startCenter: .zero, startRadius: 0, endCenter: .zero,
                                    endRadius: 1, options: [])
         context.restoreGState()
+    }
+
+    private func drawPlateShadows(_ plates: [ProjectedPlate], in context: CGContext) {
+        func footprint(_ item: ProjectedPlate) -> CGPoint {
+            let scale = item.diameter / (2 * item.disc.radius)
+            let midTread = PhotoEquipment.axialScale * item.disc.thickness * scale / 2
+            return CGPoint(x: item.centre.x + PhotoEquipment.shear * item.diameter / 2 + midTread,
+                           y: item.centre.y + restingRadius * scale - PhotoEquipment.axisRise * midTread + item.diameter * 0.0075)
+        }
+
+        for side in [-1, 1] {
+            let sleeve = plates.filter { $0.disc.side == side }
+            let lobes = side < 0 ? Self.nearShadow : Self.farShadow
+            // Merge overlapping contacts along a loaded sleeve. Adding the
+            // same opacity for every plate would black out a multi-plate stack.
+            let supporting = sleeve.filter { $0.disc.radius >= restingRadius - 1 }
+            if let first = supporting.first, let last = supporting.last, progress < 1 {
+                let a = footprint(first), b = footprint(last)
+                let centre = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+                let diameter = (first.diameter + last.diameter) / 2
+                for lobe in lobes {
+                    shadow(context, at: CGPoint(x: centre.x + lobe.dx * diameter, y: centre.y + lobe.dy * diameter),
+                           rx: lobe.rx * diameter + abs(b.x - a.x) / 2, ry: lobe.ry * diameter,
+                           tilt: lobe.tilt, opacity: lobe.opacity * (1 - progress))
+                }
+            }
+            if progress > 0 {
+                for item in sleeve {
+                    let foot = footprint(item)
+                    let gap = 1 - item.disc.radius / restingRadius
+                    for lobe in lobes.prefix(2) {
+                        shadow(context, at: CGPoint(x: foot.x + (lobe.dx - gap * 0.16) * item.diameter,
+                                                   y: foot.y + lobe.dy * item.diameter),
+                               rx: lobe.rx * item.diameter, ry: (lobe.ry + gap * 0.09) * item.diameter,
+                               tilt: lobe.tilt, opacity: lobe.opacity * progress * (1 - 0.85 * gap))
+                    }
+                }
+            }
+        }
     }
 
     private func segment(_ context: CGContext, from start: CGFloat, to end: CGFloat, radius: CGFloat,
@@ -293,21 +360,9 @@ struct PhotographicBar {
         let nearAxis = pose(-tip, expandedX: -tip), farAxis = pose(tip, expandedX: tip)
         let floorMiddle = CGPoint(x: (nearAxis.centre.x + farAxis.centre.x) / 2,
                                   y: (nearAxis.centre.y + farAxis.centre.y + (nearAxis.scale + farAxis.scale) * restingRadius) / 2)
-        shadow(context, at: floorMiddle, width: farAxis.centre.x - nearAxis.centre.x,
-               height: max(3, 30 * nearAxis.scale), opacity: plates.isEmpty ? 0.72 : 0.35)
-        for item in plates {
-            let scale = item.diameter / (item.disc.radius * 2)
-            let foot = CGPoint(x: item.centre.x + PhotoEquipment.shear * item.diameter / 2,
-                               y: item.centre.y + restingRadius * scale)
-            let reach = item.disc.radius / restingRadius
-            shadow(context, at: CGPoint(x: foot.x - item.diameter * 0.22, y: foot.y + item.diameter * 0.067),
-                   width: item.diameter * 1.07, height: item.diameter * 0.27, opacity: 0.87 * reach)
-            if reach > 0.98 {
-                shadow(context, at: CGPoint(x: foot.x - item.diameter * 0.10, y: foot.y + item.diameter * 0.020),
-                       width: item.diameter * 0.87, height: item.diameter * 0.13, opacity: 0.90)
-                shadow(context, at: foot, width: item.diameter * 0.38, height: item.diameter * 0.05, opacity: 1)
-            }
-        }
+        shadow(context, at: floorMiddle, rx: (farAxis.centre.x - nearAxis.centre.x) / 2,
+               ry: max(1.5, 15 * nearAxis.scale), tilt: -0.075, opacity: plates.isEmpty ? 0.52 : 0.16)
+        drawPlateShadows(plates, in: context)
 
         // The photographed metal is continuous behind every perforated hub.
         // Repaint only the visible spans during the depth pass below. This

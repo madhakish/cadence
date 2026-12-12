@@ -56,7 +56,7 @@ export function stagePoint(mm, supportRadius = 225) {
 function photoScene(solution, style, theme, explode) {
   const layout = barbellLayout(solution, style, 0, {}, theme);
   const { bar, collar } = layout;
-  const support = Math.max(bar.shoulderRadius, collar.radius, ...layout.discs.map(d => d.radius));
+  const support = Math.max(bar.shoulderRadius, collar.length ? collar.radius : 0, ...layout.discs.map(d => d.radius));
   const near = layout.discs.filter(d => d.side < 0);
   const exploded = explode && near.length > 0;
   let width = WIDTH, height = HEIGHT;
@@ -265,6 +265,61 @@ function drawPlate(art, defs, d, style, theme, filter, id) {
   return target;
 }
 
+// Offsets and radii are fractions of a projected disc diameter. These are the
+// same measured Astra 03 ground shadows as the iPhone compositor.
+const nearShadow = [
+  [-.45, .05, .48, .29, .24, .45],
+  [.01, 0, .45, .30, .14, .85],
+  [.25, .075, .47, .06, .32, .48],
+];
+const farShadow = [
+  [-.20, .015, .74, .27, .36, .32],
+  [.22, .03, .90, .10, .09, .35],
+  [.02, .007, .25, .034, .21, .95],
+];
+
+function drawShadows(art, defs, scene, id, end) {
+  const gradient = svgElement("radialGradient", { id: id + "-shadow" });
+  for (const [offset, opacity] of [[0, 1], [.30, .85], [.65, .38], [1, 0]]) {
+    gradient.append(svgElement("stop", { offset, "stop-color": "#000", "stop-opacity": opacity }));
+  }
+  defs.append(gradient);
+  const fill = `url(#${gradient.id})`;
+  const ellipse = (cx, cy, rx, ry, angle, opacity) => art.append(svgElement("ellipse", {
+    cx, cy, rx, ry, fill, opacity, transform: `rotate(${angle * 180 / Math.PI} ${cx} ${cy})`,
+  }));
+  const { discs, point, support, exploded } = scene;
+  const left = point(-end), right = point(end);
+  ellipse((left.x + right.x) / 2, (left.y + right.y + (left.scale + right.scale) * support) / 2,
+    (right.x - left.x) / 2, Math.max(1.5, 15 * left.scale), -.075, discs.length ? .16 : .52);
+  const footprint = disc => ({
+    x: (disc.x + disc.back.x) / 2 + .04 * disc.ry,
+    y: (disc.y + disc.back.y) / 2 + (exploded ? 238 : support * disc.scale) + .015 * disc.ry,
+    diameter: 2 * disc.ry,
+  });
+  for (const [side, profile] of [[-1, nearShadow], [1, farShadow]]) {
+    const sleeve = discs.filter(disc => disc.side === side);
+    if (exploded) {
+      for (const disc of sleeve) {
+        const foot = footprint(disc), gap = 1 - disc.radius / support;
+        for (const [dx, dy, rx, ry, angle, opacity] of profile.slice(0, 2)) {
+          ellipse(foot.x + (dx - gap * .16) * foot.diameter, foot.y + dy * foot.diameter,
+            rx * foot.diameter, (ry + gap * .09) * foot.diameter, angle, opacity * (1 - .85 * gap));
+        }
+      }
+    } else {
+      const supporting = sleeve.filter(disc => disc.radius >= support - 1);
+      if (!supporting.length) continue;
+      const a = footprint(supporting[0]), b = footprint(supporting.at(-1));
+      const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, diameter = (a.diameter + b.diameter) / 2;
+      for (const [dx, dy, rx, ry, angle, opacity] of profile) {
+        ellipse(x + dx * diameter, y + dy * diameter, rx * diameter + Math.abs(a.x - b.x) / 2,
+          ry * diameter, angle, opacity);
+      }
+    }
+  }
+}
+
 export function photographicBar(solution, style, explode = false, theme = "custom") {
   const scene = photoScene(solution, style, theme, explode);
   const { bar, collar, point, discs, width, height, fit, exploded } = scene;
@@ -280,40 +335,14 @@ export function photographicBar(solution, style, explode = false, theme = "custo
   const defs = svgElement("defs");
   const cache = new Map();
   const filter = fill => pigment(defs, cache, id, fill);
-  const blur = svgElement("filter", { id: id + "-shadow", x: "-100%", y: "-250%", width: "300%", height: "600%" });
-  blur.append(svgElement("feGaussianBlur", { stdDeviation: 4 }));
-  const spread = blur.cloneNode(true);
-  spread.id = id + "-penumbra";
-  spread.firstElementChild.setAttribute("stdDeviation", 13);
-  defs.append(spread);
-  defs.append(blur);
   svg.append(defs, photo(stageForTheme(theme), { x: 0, y: 0, width, height }, {
     class: "barbell-platform", preserveAspectRatio: "xMidYMid slice", "aria-hidden": true }));
   const root = svgElement("g", { transform: `translate(${width * (1 - fit) / 2} ${height * (1 - fit) / 2}) scale(${fit})` });
   const art = svgElement("g", { "aria-hidden": true });
   svg.append(root);
   root.append(art);
-  const shadows = svgElement("g", { fill: "#100d0b", opacity: .72, filter: `url(#${blur.id})` });
-  for (const d of discs) {
-    const floor = d.y + (exploded ? 238 : scene.support * d.scale);
-    const lift = Math.max(0, floor - (d.y + d.ry));
-    const contact = Math.abs(scene.support - d.radius) < 1;
-    if (!exploded && contact) {
-      const cx = d.x + d.side * d.ry * .55, cy = floor + d.ry * .075;
-      art.append(svgElement("ellipse", { cx, cy, rx: d.ry * .88, ry: d.ry * .12,
-        transform: `rotate(${d.side * 8} ${cx} ${cy})`, fill: "#0b0808", opacity: .68, filter: `url(#${spread.id})` }));
-    }
-    shadows.append(svgElement("ellipse", { cx: d.x - 8 - lift * .21, cy: floor + 1.5,
-      rx: d.rx * .62 + (d.back.x - d.x) / 2 + lift * .30, ry: 7 + lift * .05, opacity: .91 / (1 + lift * .012) }));
-  }
   const end = bar.shoulderEnd + bar.sleeveLength;
-  if (!discs.length) {
-    for (const side of [-1, 1]) {
-      const p = point(side * (collar.length ? Math.abs(collar.left) : bar.shoulderEnd));
-      shadows.append(svgElement("ellipse", { cx: p.x - 8, cy: p.y + scene.support * p.scale, rx: 33, ry: 5 }));
-    }
-  }
-  art.append(shadows);
+  drawShadows(art, defs, scene, id, end);
   const hardware = (name, part, start, finish, radius, dark) => cylinder(art, name, part, point(start), point(finish), radius, dark);
   const targets = [];
   const paintSide = side => {

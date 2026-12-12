@@ -8,10 +8,13 @@ const captures = process.argv[2];
 assert(captures, "Pass the directory of native RenderLab PNGs");
 const reference = fileURLToPath(new URL("../../docs/design-pass/astra-2026-11-01/03-platform-oak-blue.png", import.meta.url));
 const regions = { near: [175, 110, 600, 710], far: [1110, 110, 1580, 710] };
+const width = 1672, height = 941;
 
-async function measure(path) {
-  const width = 1672, height = 941;
-  const rgb = await sharp(path).resize(width, height, { fit: "fill" }).removeAlpha().toColourspace("srgb").raw().toBuffer();
+function pixels(path) {
+  return sharp(path).resize(width, height, { fit: "fill" }).removeAlpha().toColourspace("srgb").raw().toBuffer();
+}
+
+function measure(rgb, label) {
   const bounds = {};
   for (const [name, [left, top, right, bottom]] of Object.entries(regions)) {
     let x0 = right, y0 = bottom, x1 = left, y1 = top, count = 0;
@@ -27,17 +30,21 @@ async function measure(path) {
         count++;
       }
     }
-    assert(count >= 100, `${path} has no visible ${name} blue bumper`);
+    assert(count >= 100, `${label} has no visible ${name} blue bumper`);
     bounds[name] = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
   return bounds;
 }
 
-const [source, single, double] = await Promise.all([
-  measure(reference),
-  measure(join(captures, "21-hero-135-lbColourBumpers.png")),
-  measure(join(captures, "03-hero-225-lbColourBumpers.png")),
+const [referencePixels, singlePixels, doublePixels, collaredPixels] = await Promise.all([
+  pixels(reference),
+  pixels(join(captures, "21-hero-135-lbColourBumpers.png")),
+  pixels(join(captures, "03-hero-225-lbColourBumpers.png")),
+  pixels(join(captures, "22-hero-136-lightweight-collars.png")),
 ]);
+const source = measure(referencePixels, "Astra");
+const single = measure(singlePixels, "135 lb");
+const double = measure(doublePixels, "225 lb");
 const errors = [];
 for (const name of Object.keys(regions)) {
   const r = source[name], s = single[name], d = double[name];
@@ -49,5 +56,29 @@ for (const name of Object.keys(regions)) {
     errors.push(`${name} bumper missed its registered position or diameter`);
   }
   if (d.w <= s.w + 0.035 * s.h) errors.push(`${name} stack did not gain width with a second plate`);
+}
+
+// Compare fixed floor patches clear of the equipment and panel edges. The
+// empty stage is registered to Astra 03. The patches cover both the contact
+// core and the softer part of each shadow, in display-space luminance.
+function patchLight(rgb, x, y) {
+  let sum = 0;
+  for (let dy = -4; dy <= 4; dy++) {
+    for (let dx = -4; dx <= 4; dx++) {
+      const i = 3 * ((y + dy) * width + x + dx);
+      sum += .2126 * rgb[i] + .7152 * rgb[i + 1] + .0722 * rgb[i + 2];
+    }
+  }
+  return sum / 81;
+}
+
+for (const [name, patches, limit] of [
+  ["near", [[235, 625], [260, 640], [280, 652], [350, 660], [372, 659]], 7.5],
+  ["far", [[1250, 524], [1300, 506], [1335, 501], [1362, 505], [1400, 512]], 12],
+]) {
+  const meanError = patches.reduce((sum, [x, y]) => sum +
+    Math.abs(patchLight(collaredPixels, x, y) - patchLight(referencePixels, x, y)), 0) / patches.length;
+  console.log(`${name} shadow: mean Astra luminance error ${meanError.toFixed(1)} / 255 (limit ${limit})`);
+  if (meanError > limit) errors.push(`${name} floor shadow no longer matches the Astra light`);
 }
 assert.equal(errors.length, 0, errors.join("\n"));
