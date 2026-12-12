@@ -20,6 +20,8 @@ The PWA uses the same photographs in the actual [plate calculator](proof/web-cal
 
 The [six iPhone screens](proof/iphone-workout-flow.jpg) show Today, the current set, calculator, assembled inspector, exploded inspector and workout preview. Seven synthetic UI tests passed. After fitting the assembled inspector to the photographic frame, the calculator and preview tests passed again, including the maximum-text five-plate inspection.
 
+The [Astra lighting comparison](proof/astra-contact-light.jpg) uses iPhone SE simulator renders at the production render lab’s 390-point width. For the plane of the loaded bar, the renderer uses separate near and far contact shadows fitted to Astra 03. The measured error across the two sets of five 9 × 9-pixel floor patches fell from 10.8 to 2.6 near the camera and from 31.5 to 4.7 at the far sleeve, on a 0–255 luminance scale. The mixed load shows a 20 kg plate and a 1.25 kg plate on a 45 lb bar. The exploded view keeps both plate weights and shows the platform through the detached plate’s bore.
+
 ## Reproducing the artwork
 
 From the repository root with Pillow and NumPy installed, run the exporter check. Copy the native assets to the PWA after changing the art.
@@ -29,7 +31,7 @@ python3 docs/design-pass/photographic-equipment/export_parts.py --check
 python3 web/tools/export-astra-equipment.py
 ```
 
-The iPhone visual-proof workflow runs the production renderer on the simulator and exports the PNGs. With the web development dependencies installed, this compares the near and far bumper silhouettes against the source and checks that adding a second plate visibly widens the stack.
+The iPhone visual-proof workflow runs the production renderer on the simulator and exports the PNGs. With the web development dependencies installed, this compares the near and far bumper silhouettes and floor shadows against the source and checks that adding a second plate visibly widens the stack.
 
 ```sh
 node web/tools/check-native-bumper-capture.mjs /path/to/studio-renders

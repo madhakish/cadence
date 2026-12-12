@@ -228,7 +228,12 @@ final class VisualProofUITests: XCTestCase {
         for _ in 0..<10 where !equipment.isHittable { app.swipeUp() }
         XCTAssertTrue(equipment.isHittable)
         equipment.tap()
-        app.segmentedControls.buttons["Bumper"].tap()
+        let bumper = app.segmentedControls.buttons["Bumper"]
+        // On a 375-point phone the disclosure can open at the bottom with
+        // its controls still below the viewport.
+        for _ in 0..<4 where !bumper.isHittable { app.swipeUp() }
+        XCTAssertTrue(bumper.isHittable)
+        bumper.tap()
         for _ in 0..<10 where !inspect.isHittable { app.swipeDown() }
         XCTAssertTrue(inspect.isHittable)
         inspect.tap()
