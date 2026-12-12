@@ -167,6 +167,7 @@ final class VisualProofUITests: XCTestCase {
         // controls intercept a tap. Bring its entire frame above the bar.
         revealRootListRows([inspect], viewport: viewport)
         XCTAssertTrue(inspect.isHittable)
+        capture("workout-custom-stack-in-session-iphone")
         inspect.tap()
 
         let artwork = element("barbell-inspection-artwork")
@@ -194,6 +195,9 @@ final class VisualProofUITests: XCTestCase {
         let workoutBar = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "15 kg bar")).firstMatch
         XCTAssertTrue(scrollUntilVisible(workoutBar), "The inspector must show the workout's bar override")
         capture("workout-custom-stack-bar-and-plates-iphone")
+        app.navigationBars["Back Squat"].buttons["Done"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 5),
+                      "Closing the bar inspector returns to the workout")
     }
 
     func test03ExercisePaneAndPreservedAnatomy() {
