@@ -77,6 +77,10 @@ struct DurationEditor: View {
     /// input must never fall back to a previously valid duration.
     private var draft: Int? { RestDuration.parse(hours: hours, minutes: minutes, seconds: seconds) }
 
+    /// The keyboard toolbar's band: a 36 pt Done pill with its margins, measured
+    /// at y 530 to 566 above a number pad starting near 571 on a 402 pt iPhone.
+    private static let keyboardToolbarClearance: CGFloat = 56
+
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
@@ -104,6 +108,10 @@ struct DurationEditor: View {
                     .padding(.vertical, 12)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                // Keyboard avoidance stops at the number pad, not at the floating
+                // Done toolbar above it: the reveal parked the fields under that
+                // band, where Done hid the seconds and taps on Hours went nowhere.
+                .safeAreaPadding(.bottom, focusedComponent == nil ? 0 : Self.keyboardToolbarClearance)
                 // A focused field that lands behind the number pad is typed blind.
                 // Reveal it on focus, and again once the keyboard has finished
                 // rising, since the first scroll runs before its inset exists.

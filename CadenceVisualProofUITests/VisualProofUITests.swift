@@ -682,6 +682,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds", "Exact entry can restore a value after stepping")
 
         setDurationField("hours", to: "1")
+        capture("duration-exact-entry-keyboard-iphone")
         setDurationField("minutes", to: "0")
         setDurationField("seconds", to: "1")
         XCTAssertFalse(app.navigationBars.buttons["Save"].firstMatch.isEnabled, "60:01 cannot be saved")
@@ -709,11 +710,15 @@ final class VisualProofUITests: XCTestCase {
             XCTFail("Tapping the padded \(component) field did not open the number pad")
             return
         }
-        // With a software keyboard the number pad covered all three fields:
-        // you typed blind. The focused field must end up above it.
-        let revealed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: field)
+        // With a software keyboard the number pad, then the floating Done band
+        // above it, covered the fields: you typed blind and taps on the other
+        // fields went nowhere. isHittable ignores that band, so compare frames.
+        let done = app.buttons["duration-keyboard-done"]
+        let revealed = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in field.isHittable && field.frame.maxY <= done.frame.minY },
+            object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [revealed], timeout: 3), .completed,
-                       "The focused \(component) field stays visible above the number pad")
+                       "The focused \(component) field ends above the keyboard's Done band")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
         XCTAssertEqual(field.value as? String, value, "Exact-entry typing must replace the complete component")
     }
