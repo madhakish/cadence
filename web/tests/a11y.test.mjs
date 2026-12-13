@@ -117,10 +117,10 @@ ok(/\.flagbtn\.labeled \.microlabel/.test(css),
   "the grading micro-caption is styled inside the 44px tap target");
 
 // ---- Plate calculator / loadout graphics ----
-const barbell = read("app/js/barbell.js");
+const barbell = read("app/js/barbell-photo.js") + read("app/js/barbell.js");
 ok(/role: ['"]group['"]/.test(barbell) && /aria-label[^\n]*loaded bar/i.test(barbell),
   "the barbell graphic groups individually inspectable plates under its spoken load");
-const plateBadgeSource = barbell.slice(barbell.indexOf("export function plateBadgeSVG"), barbell.indexOf("return svg;"));
+const plateBadgeSource = barbell.slice(barbell.indexOf("export function plateBadgeSVG"), barbell.indexOf("return svg;", barbell.indexOf("export function plateBadgeSVG")));
 ok(/"aria-hidden": "true"/.test(plateBadgeSource) && !/"aria-label"/.test(plateBadgeSource),
   "decorative plate badges leave the adjacent denomination as the single spoken label");
 const nativeBarbell = read("../Cadence/Views/BarbellView.swift");
@@ -131,7 +131,8 @@ const nativePlates = read("../Cadence/Views/PlateCalculatorView.swift");
 ok(/if !referenceInitialized\s*\{\s*referenceUnit = preferredUnit; referenceInitialized = true/.test(nativePlates),
   "native reference starts in the preferred unit once and preserves later manual choices");
 ok(/\.accessibilityLabel\("\\\(plate\.label\) plates per side"\)/.test(nativePlates)
-  && /\.accessibilityValue\("\\\(reverseCounts\[plate\.id\] \?\? 0\)"\)/.test(nativePlates),
+  && /let key = plate\.exactKey/.test(nativePlates)
+  && /\.accessibilityValue\("\\\(reverseCounts\[key\] \?\? 0\)"\)/.test(nativePlates),
   "native reverse steppers expose one denomination label and the current count separately");
 ok(/plateThemeColour\(/.test(barbell) && !/#24262a|#17191c|#d23b3b|#7a1f1f/i.test(barbell),
   "plate fill, edge, and denomination ink come from the shared core palette, not literals in the renderer");
@@ -139,7 +140,7 @@ ok(/aria-label[^\n]*Dumbbell/.test(barbell), "the dumbbell graphic carries a spo
 const plates = read("app/js/views/plates.js");
 ok(/Achieved total, bar included/.test(barbell)
   && /\[solution\.totalLb, "lb", true\][\s\S]*\[C\.kgFromLb\(solution\.totalLb\), "kg", false\]/.test(barbell)
-  && /loadoutSummary\(targetLb, solution(, \{ plateStyle(, plateTheme)? \})?\)/.test(plates),
+  && /loadoutSummary\(targetLb, solution, \{ targetUnit: unit, plateStyle, plateTheme \}\)/.test(plates),
   "the shared calculator/session total is announced and displayed pounds first, then kilograms");
 ok(/prefers-reduced-motion: reduce/.test(css), "motion can be reduced at the operating-system level");
 {
@@ -148,7 +149,7 @@ ok(/prefers-reduced-motion: reduce/.test(css), "motion can be reduced at the ope
   ok(views.length >= 5 && views.every((call) => /plateStyle/.test(call)),
     "every loadout summary names its plate family from the same style the bar was drawn with");
 }
-ok(/tabindex:\s*0[\s\S]*data-plate-denomination/.test(barbell),
+ok(/tabindex:\s*0/.test(barbell) && /"data-plate-denomination": plateLabel\(plate\)/.test(barbell),
   "every rendered plate denomination is keyboard inspectable");
 
 // ---- Session lifecycle: destructive discard is confirmed ----

@@ -52,10 +52,9 @@ for (const [name, solution] of Object.entries(fixtures)) {
   `${name}: every plate is focusable and named with its exact denomination`);
   const bodyFor = (label) => rendered.svg.querySelector(
     `.barbell-plate-body[data-side="${label.dataset.side}"][data-stack-index="${label.dataset.stackIndex}"]`);
-  ok(labels.every((label) => label.textContent === (solution.bar.unit === bodyFor(label).dataset.plateDenomination.split(" ").at(-1)
-        ? String(Number(bodyFor(label).dataset.plateValue)) : bodyFor(label).dataset.plateDenomination)
+  ok(labels.every(label => label.textContent === bodyFor(label).dataset.plateDenomination
       && label.dataset.plateDenomination === bodyFor(label).dataset.plateDenomination),
-    `${name}: printed value and accessible unit come from authoritative plate metadata`);
+    `${name}: printed value and unit come from authoritative plate metadata`);
   // Keyboard and assistive order is the order both clients speak: the left
   // side from the collar outward, then the right — never the painter order.
   const spoken = bodies.map((body) => `${body.dataset.side}:${body.dataset.stackIndex}`);
@@ -106,8 +105,8 @@ ok(B.barbellSVG(fixtures.F8, "full").svg.querySelectorAll("image.barbell-collar,
   const svg = B.barbellSVG(fixtures.F1, "full", "bumper").svg;
   const faces = [...svg.querySelectorAll("image.barbell-plate-face")];
   ok(faces.length === svg.querySelectorAll(".barbell-plate-body").length && faces.length > 0
-    && faces.every((face) => /^plate-bumper-/.test(face.dataset.sprite) && face.dataset.sprite.endsWith("-assembled")),
-    "F1: each disc is a bumper sprite at the assembled angle");
+    && faces.every((face) => /\/photo\/PhotoFaceRubber\.png$/.test(face.getAttribute("href")) && face.dataset.finish === "rubber"),
+    "F1: each assembled bumper loads the registered photographic rubber face");
   const order = faces.map((face) => Number(face.dataset.centerX));
   ok(order.every((x, i) => i === 0 || x <= order[i - 1]), "discs paint from the far (+x) end to the near end");
   ok(svg.querySelectorAll("image.barbell-shaft").length === 1
@@ -131,6 +130,20 @@ ok(S.plateFamily({ value: 5, unit: "kg" }, "bumper") === "bumper" && S.plateFami
   "plate family names the summary cell (mirrors PlateGeometry.family)");
 {
   const summary = B.loadoutSummary(225, fixtures.F2, { plateStyle: "steel" });
+  ok(!summary.querySelector(".loadout-delta"), "an exact load needs no zero difference");
+  const kg = B.loadoutSummary(C.lbFromKg(100), fixtures.F2, { targetUnit: "kg" });
+  const total = kg.querySelector(".dual-weight");
+  ok(total?.getAttribute("aria-label") === "Achieved total, bar included, 225 lb / 102.1 kg"
+      && [...total.querySelectorAll(".weight-measure")].map(measure => measure.textContent).join("/") === "225lb/102.1kg",
+    "the displayed and spoken total stay pounds first when the requested unit is kilograms");
+  ok(kg.querySelector(".loadout-delta strong")?.textContent === "Off target"
+      && kg.querySelector(".loadout-delta strong:last-of-type")?.textContent === "+2.06 kg"
+      && kg.querySelector(".loadout-delta .sub")?.textContent === "from 100 kg",
+    "225 lb against 100 kg reports the signed difference in the requested unit and warns outside tolerance");
+  const inspected = B.loadoutSummary(null, fixtures.F8, { inspection: true });
+  ok(!inspected.querySelector(".loadout-cells") && inspected.querySelector(".loadout-line")?.textContent.includes("2 collars")
+      && inspected.querySelector(".loadout-line")?.textContent.includes(" bar"),
+    "inspector keeps the bar and collars without repeating its per-side list");
   const cells = [...summary.querySelectorAll(".loadout-cell")];
   ok(cells.length === 1 && cells[0].textContent.includes("4 × 45 lb") && cells[0].textContent.includes("Steel")
       && cells[0].querySelector("svg.plate-badge"),
@@ -151,7 +164,7 @@ ok(S.plateFamily({ value: 5, unit: "kg" }, "bumper") === "bumper" && S.plateFami
 for (const value of [1.125, 1.25, 2.5, 45]) {
   ok(C.plateLabel({ value, unit: "kg" }) === `${value} kg`,
     `formatter preserves exact denomination ${value}`);
-  ok(B.plateBadgeSVG({ value, unit: "kg" }).querySelector('text').textContent === String(value),
+  ok(B.plateBadgeSVG({ value, unit: "kg" }).querySelector('.barbell-plate-label').textContent === `${value} kg`,
     `face badge preserves stored denomination ${value}`);
 }
 
@@ -188,14 +201,14 @@ const heavyStage = B.barbellStage(heavyRendered, {
   caption: "Mirrored", onExpand: () => { expanded = true; }, containerWidth: 390,
 });
 const expandButton = heavyStage.querySelector(".barbell-expand");
-ok(heavyRendered.minimumLegibleWidth > 390 && !expandButton.hidden,
+ok(heavyRendered.scene.fit > 0 && heavyRendered.scene.fit < 1 && !expandButton.hidden,
 "dense stack retains its computed geometry and inspection action");
 ok([...heavyStage.querySelectorAll(".barbell-plate-denomination")].every((label) => label.textContent.endsWith(" kg")),
 "phone preview keeps exact plate labels outside the scaled artwork");
 expandButton.click();
 ok(expanded, "expanded-view affordance is immediate and wired to its caller");
-ok(Math.abs(heavyRendered.minimumLegibleWidth - Math.max(320, heavyRendered.scene.width * 1.2)) < 1e-6,
-"the legibility floor uses final transformed size, not the SVG font attribute alone");
+ok(heavyRendered.scene.discs.every(d => d.ry > 0 && d.rx > 0),
+  "dense stacks retain a positive photographic projection beyond the near tip");
 
 let rejected = false;
 try { B.barbellSVG({ perSide: [] }, "full"); } catch { rejected = true; }
