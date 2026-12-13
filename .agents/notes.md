@@ -52,6 +52,9 @@ it stops being true. Keep this file short enough to read every time.
 - `PlateMathOracleTests` restates the plate objective on its own, in exact
   integer mass. An intended change to solve or quantize ranking must change
   the oracle's key too; a red oracle is not a snapshot to regenerate (#388).
+- Run `make test-equipment` for geometry and missing artwork. For native
+  pixels, add `visual-proof` once. CI reads it after the native aggregate.
+  Marking a PR ready used to cancel the same head's capture (#423).
 - The hosted workout accessibility audit can time out. Keep its six types in
   separate calls with the same handler. For visual proof, retry only the failed
   suite. Web replay reads the three same-commit native exports (#423).

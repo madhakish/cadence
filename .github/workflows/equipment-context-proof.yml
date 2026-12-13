@@ -2,12 +2,7 @@ name: Equipment context comparison
 
 on:
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - '.github/workflows/equipment-context-proof.yml'
-      - 'web/tools/capture-equipment-context.mjs'
-      - 'docs/design-pass/proof/review-c320/native-fixture.json'
+  workflow_call:
 
 permissions:
   contents: read
@@ -32,13 +27,6 @@ jobs:
       - name: Pin comparison source
         id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Wait for exact-head fast suites
-        if: github.event_name == 'pull_request'
-        env:
-          GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ steps.source.outputs.sha }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/wait-for-visual-ci.mjs
   web:
     name: Compare equipment states on web
     needs: gate

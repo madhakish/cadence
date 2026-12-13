@@ -1,22 +1,25 @@
 name: iPhone visual proof
 
-# Deliberate visual QA, manually or on a same-repository PR with visual-proof.
-# Ordinary PRs retain one native build. Opted-in captures start once the exact
-# head has passed CI's fast Linux suites; the macOS build stays the merge gate.
-# (A DerivedData cache was measured at no gain: the UI tests, not the compile,
-# are the capture's cost.)
-
+# A new head cancels old standalone captures. CI calls this workflow only
+# after its required aggregate passes. A late label can use that result too.
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      validated:
+        type: boolean
+        required: true
   pull_request:
-    types: [labeled, synchronize, reopened, ready_for_review]
+    types: [labeled, synchronize]
 
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
+# An unrelated label must never cancel a capture on the same head.
 concurrency:
-  group: visual-proof-${{ github.event.pull_request.number || github.ref }}
+  group: visual-proof-${{ github.event.action == 'labeled' && github.event.label.name != 'visual-proof' && github.run_id || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -24,31 +27,59 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request.head.repo.full_name == github.repository &&
-       contains(github.event.pull_request.labels.*.name, 'visual-proof'))
+       (inputs.validated || (github.event.action == 'labeled' &&
+        github.event.label.name == 'visual-proof' &&
+        contains(github.event.pull_request.labels.*.name, 'visual-proof'))))
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
+      # Read the live label so adding it during validation does not require
+      # a second push. Unlabelled PRs finish here without checking out the app.
+      - name: Check the current request
+        id: request
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+            jq -r --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              "requested=" + ((.head.sha == $sha and .head.repo.full_name == $repo and
+                any(.labels[]; .name == "visual-proof")) | tostring)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_dispatch' || steps.request.outputs.requested == 'true'
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Pin capture source
-        id: source
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Verify gate behavior
-        run: node .github/scripts/test-visual-ci.mjs
-      - name: Wait for exact-head fast suites
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'workflow_dispatch' || steps.request.outputs.requested == 'true'
         env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$HEAD_SHA"
+          node .github/scripts/test-visual-ci.mjs
+      - name: Pin validated capture source
+        if: github.event_name == 'workflow_dispatch' || steps.request.outputs.requested == 'true'
+        id: source
+        env:
+          ACTION: ${{ github.event.action }}
           GH_REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ steps.source.outputs.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node .github/scripts/wait-for-visual-ci.mjs
+        run: |
+          if [[ "$ACTION" == labeled ]]; then
+            node .github/scripts/wait-for-visual-ci.mjs
+          else
+            echo "sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          fi
   capture:
     name: Capture iPhone ${{ matrix.suite }}
     needs: gate
+    if: needs.gate.outputs.sha != ''
     runs-on: macos-latest
     timeout-minutes: 50
     strategy:
@@ -203,6 +234,7 @@ jobs:
   edge-widths:
     name: Capture native ${{ matrix.width }} pt
     needs: gate
+    if: needs.gate.outputs.sha != ''
     runs-on: macos-latest
     # Boot, build, and the UI tests can exceed 30 minutes on a
     # hosted runner. The result bundle must finish before screenshot export.
@@ -268,6 +300,7 @@ jobs:
   watch-capture:
     name: Capture Watch ${{ matrix.size }} mm
     needs: gate
+    if: needs.gate.outputs.sha != ''
     runs-on: macos-latest
     timeout-minutes: 35
     strategy:
@@ -331,6 +364,7 @@ jobs:
   baseline:
     name: Capture exact DP-1 baseline
     needs: gate
+    if: needs.gate.outputs.sha != ''
     runs-on: macos-latest
     timeout-minutes: 30
     steps:

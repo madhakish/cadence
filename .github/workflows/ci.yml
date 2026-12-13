@@ -51,6 +51,7 @@ jobs:
       native: ${{ steps.paths.outputs.native }}
       migrations: ${{ steps.paths.outputs.migrations }}
       web: ${{ steps.paths.outputs.web }}
+      equipment-proof: ${{ steps.paths.outputs.equipment-proof }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,6 +106,11 @@ jobs:
           paths="$RUNNER_TEMP/changed-paths.txt"
           bash .github/scripts/changed-paths.sh > "$paths"
           bash .github/scripts/classify-ci-paths.sh < "$paths" | tee -a "$GITHUB_OUTPUT"
+          if grep -Fxq -e '.github/workflows/equipment-context-proof.yml' \
+                       -e 'web/tools/capture-equipment-context.mjs' \
+                       -e 'docs/design-pass/proof/review-c320/native-fixture.json' "$paths"; then
+            echo "equipment-proof=true" >> "$GITHUB_OUTPUT"
+          fi
 
   # Signing material is proven in about a minute on Ubuntu instead of being
   # discovered 25 minutes into the macOS release build. Each check is a
@@ -198,7 +204,7 @@ jobs:
       # Parsing alone does not type-check SwiftUI or SwiftData usage.
       - name: Parse app-target Swift (syntax fail-fast)
         run: |
-          find Cadence CadenceWatch CadenceWatchUITests CadenceWidgets CadenceMigrationTests -name '*.swift' -print0 \
+          find Cadence CadenceWatch CadenceWatchUITests CadenceWidgets CadenceMigrationTests CadenceVisualProofUITests -name '*.swift' -print0 \
             | xargs -0 xcrun swiftc -parse
       - name: Run unit tests
         working-directory: CadenceCore
@@ -680,6 +686,34 @@ jobs:
           MAIN_HEALTH_REQUIRED: ${{ github.event_name == 'pull_request' }}
           MAIN_HEALTH_RESULT: ${{ needs.main-health.result }}
         run: bash .github/scripts/verify-native-jobs.sh
+
+  # Optional comparisons are downstream of the required aggregate. Neither
+  # capture is a prerequisite of the other, of branch protection or of release.
+  visual-proof:
+    needs: app-build
+    if: >-
+      !cancelled() && needs.app-build.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    uses: ./.github/workflows/visual-proof.yml
+    with:
+      validated: true
+
+  equipment-proof:
+    needs: [changes, app-build]
+    if: >-
+      !cancelled() && needs.app-build.result == 'success' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.changes.outputs.equipment-proof == 'true'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/equipment-context-proof.yml
 
   release:
     name: Semantic release
