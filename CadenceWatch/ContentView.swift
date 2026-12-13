@@ -214,6 +214,23 @@ struct HeartRateBadge: View {
     }
 }
 
+private struct SetActions<Primary: View>: View {
+    let set: SyncSessionView.Set
+    @ViewBuilder var primary: () -> Primary
+    @EnvironmentObject private var model: WatchSessionModel
+
+    var body: some View {
+        HStack(spacing: 6) {
+            primary().buttonStyle(.act)
+            Button("Skip", role: .destructive) { model.skip(set) }
+                .buttonStyle(.steel())
+                .frame(width: 54)
+                .accessibilityIdentifier("skipSet")
+                .accessibilityHint("Skips this set without logging it.")
+        }
+    }
+}
+
 struct SetView: View {
     @EnvironmentObject private var model: WatchSessionModel
     @State private var reps = 0.0
@@ -244,12 +261,10 @@ struct SetView: View {
                 .accessibilityIdentifier("load")
                 .accessibilityHint("Adjust the load. Turn the Digital Crown to change reps.")
                 Spacer(minLength: 0)
-                Button("Done") { model.complete(set, reps: Int(reps), weightLb: model.load(for: set)) }
-                    .buttonStyle(.act)
-                    .accessibilityIdentifier("done")
-                Button("Skip", role: .destructive) { model.skip(set) }
-                    .accessibilityIdentifier("skipSet")
-                    .font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Forge.steel)
+                SetActions(set: set) {
+                    Button("Done") { model.complete(set, reps: Int(reps), weightLb: model.load(for: set)) }
+                        .accessibilityIdentifier("done")
+                }
             }
             // The page's bottom inset is height the load figure needs on 42 mm.
             .ignoresSafeArea(.container, edges: .bottom)
@@ -288,15 +303,21 @@ struct LoadAdjuster: View {
                 // height and let only a too-wide load scale down.
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                Button("−5") { weightLb = max(0, weightLb - 5) }
+                Button("−5 lb") { weightLb = max(0, weightLb - 5) }
                     .buttonStyle(.steel(height: 44))
-                Button("+5") { weightLb += 5 }
+                    .accessibilityIdentifier("−5")
+                Button("+5 lb") { weightLb += 5 }
                     .buttonStyle(.steel(height: 44))
+                    .accessibilityIdentifier("+5")
             }
-            Button("Done") { dismiss() }.buttonStyle(.act)
-                .accessibilityIdentifier("loadDone")
-            Button("Drop load…") { choosingReason = true }
-                .font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Forge.steel)
+            HStack(spacing: 6) {
+                Button("Done") { dismiss() }.buttonStyle(.act)
+                    .accessibilityIdentifier("loadDone")
+                Button("Drop…") { choosingReason = true }
+                    .buttonStyle(.steel())
+                    .accessibilityLabel("Drop load…")
+                    .accessibilityIdentifier("dropLoad")
+            }
         }
         .confirmationDialog("Why drop the load?", isPresented: $choosingReason) {
             ForEach(AutoregReason.allCases, id: \.self) { reason in
@@ -418,7 +439,8 @@ struct ExerciseListView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(exercise.catalog.name)
-                        .font(.headline.weight(.heavy).width(.condensed)).lineLimit(1)
+                        .font(.headline.weight(.heavy).width(.condensed))
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(done) of \(exercise.sets.count) sets")
                         .font(.footnote.weight(.semibold).width(.condensed).monospacedDigit())
                         .foregroundStyle(Forge.steel)
@@ -453,20 +475,24 @@ struct SummaryView: View {
     @EnvironmentObject private var model: WatchSessionModel
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text("Logged").caption()
-            Text(summary.sets == 1 ? "1 working set" : "\(summary.sets) working sets")
-                .font(.title3.weight(.black).width(.condensed).monospacedDigit())
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .accessibilityIdentifier("summarySets")
-            Text(model.display(summary.volumeLb) + " volume")
-                .font(.headline.weight(.heavy).width(.condensed).monospacedDigit())
-            Text(Duration.seconds(summary.duration).formatted(.time(pattern: .hourMinute)))
-                .font(.headline.weight(.heavy).width(.condensed).monospacedDigit()).foregroundStyle(Forge.steel)
-            Text("Saved to your iPhone when it's in reach.")
-                .font(.footnote).foregroundStyle(Forge.steel)
-                .multilineTextAlignment(.center)
-                .padding(.top, 6)
+        ScrollView {
+            VStack(spacing: 4) {
+                Text("Logged").caption().accessibilityAddTraits(.isHeader)
+                Text(summary.sets == 1 ? "1 working set" : "\(summary.sets) working sets")
+                    .font(.title3.weight(.black).width(.condensed).monospacedDigit())
+                    .accessibilityIdentifier("summarySets")
+                Text(model.display(summary.volumeLb) + " volume")
+                    .font(.headline.weight(.heavy).width(.condensed).monospacedDigit())
+                Text(Duration.seconds(summary.duration).formatted(.time(pattern: .hourMinute)))
+                    .font(.headline.weight(.heavy).width(.condensed).monospacedDigit())
+                    .foregroundStyle(Forge.steel)
+                    .accessibilityLabel(Duration.seconds(summary.duration).formatted(.units()))
+                Text("Saved to your iPhone when it's in reach.")
+                    .font(.footnote).foregroundStyle(Forge.steel)
+                    .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
         }
     }
 }
@@ -501,24 +527,21 @@ struct TimedSetView: View {
                 .layoutPriority(1)
             }
             Spacer(minLength: 0)
-            if startedAt == nil {
-                Button("Start") { startedAt = Date() }
-                    .buttonStyle(.act)
-                    .accessibilityIdentifier("startTimer")
-            } else if stoppedAt == nil {
-                Button("Stop") { stoppedAt = Date() }
-                    .buttonStyle(.act)
-            } else if let startedAt, let stoppedAt {
-                Button("Done") {
-                    model.complete(set, reps: set.reps, weightLb: set.weightLb,
-                                   durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()))
-                    self.startedAt = nil
-                    self.stoppedAt = nil
+            SetActions(set: set) {
+                if startedAt == nil {
+                    Button("Start") { startedAt = Date() }
+                        .accessibilityIdentifier("startTimer")
+                } else if stoppedAt == nil {
+                    Button("Stop") { stoppedAt = Date() }
+                } else if let startedAt, let stoppedAt {
+                    Button("Done") {
+                        model.complete(set, reps: set.reps, weightLb: set.weightLb,
+                                       durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()))
+                        self.startedAt = nil
+                        self.stoppedAt = nil
+                    }
                 }
-                .buttonStyle(.act)
             }
-            Button("Skip", role: .destructive) { model.skip(set) }
-                .font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Forge.steel)
         }
         .onChange(of: set.id) { _, _ in
             startedAt = nil

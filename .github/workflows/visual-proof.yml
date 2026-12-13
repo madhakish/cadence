@@ -145,7 +145,7 @@ jobs:
     name: Capture native ${{ matrix.width }} pt
     needs: gate
     runs-on: macos-latest
-    # Boot, build, and the eight UI tests can exceed 30 minutes on a
+    # Boot, build, and the UI tests can exceed 30 minutes on a
     # hosted runner. The result bundle must finish before screenshot export.
     timeout-minutes: 45
     strategy:
@@ -183,6 +183,7 @@ jobs:
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test21EditProgramRowOpensEditor
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test24TodayTabReturnsToLiveWorkout
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test25TabBarAtAccessibilityTextSize
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test26BodyHistoryAndSettingsAtAccessibilityTextSize
           -only-testing:CadenceVisualProofUITests/PlateFaceProofTests/testCustomPlatesKeepBothUnitsAtAccessibilitySizes
       - name: Export edge screenshot attachments
         if: always()
@@ -203,6 +204,68 @@ jobs:
             dist/visual-edge
             !dist/visual-edge/*.mp4
           if-no-files-found: warn
+
+  watch-capture:
+    name: Capture Watch ${{ matrix.size }} mm
+    needs: gate
+    runs-on: macos-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        size: [40, 49]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Select and boot the exact Watch size
+        id: simulator
+        run: |
+          device_id="$(python3 .github/visual-proof/select-watch-simulator.py ${{ matrix.size }})"
+          echo "device-id=$device_id" >> "$GITHUB_OUTPUT"
+          bash .github/visual-proof/boot-simulator.sh "$device_id"
+      - name: Capture Watch session and check control geometry
+        env:
+          TEST_RUNNER_CADENCE_WATCH_SCREENSHOTS: "1"
+        run: >-
+          xcodebuild test
+          -project Cadence.xcodeproj
+          -scheme CadenceWatch
+          -destination 'platform=watchOS Simulator,id=${{ steps.simulator.outputs.device-id }}'
+          -derivedDataPath build/watch-visual
+          -resultBundlePath build/WatchVisual.xcresult
+          -parallel-testing-enabled NO
+          -only-testing:CadenceWatchUITests/CadenceWatchScreenshotTests
+          CODE_SIGNING_ALLOWED=NO
+      - name: Export and verify Watch attachments
+        if: always()
+        run: |
+          mkdir -p dist/watch
+          git rev-parse HEAD > dist/watch/commit.txt
+          xcrun simctl list devices available -j > dist/watch/devices.json
+          xcrun xcresulttool export attachments --path build/WatchVisual.xcresult --output-path dist/watch
+          xcrun xcresulttool get test-results summary --path build/WatchVisual.xcresult > dist/watch/test-summary.json
+          jq -e '.failedTests == 0 and .skippedTests == 0 and .passedTests >= 7' dist/watch/test-summary.json
+          jq -e '[.[].attachments[] | select(.exportedFileName | endswith(".png")) |
+            .suggestedHumanReadableName | split("_0_")[0]] as $shots |
+            (["01-start","02-set","03-load-adjuster","04-rest","05-rest-scrolled","06-rest-proposal",
+              "07-proposal-card","08-rest-auto-logged","09-summary","10-metric-large-text","11-exercises","12-hold"]
+              - $shots) == []' dist/watch/manifest.json
+      - name: Upload Watch proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cadence-watch-${{ matrix.size }}mm-${{ needs.gate.outputs.sha }}
+          path: |
+            dist/watch/*.png
+            dist/watch/*.json
+            dist/watch/commit.txt
+          if-no-files-found: error
 
   baseline:
     name: Capture exact DP-1 baseline

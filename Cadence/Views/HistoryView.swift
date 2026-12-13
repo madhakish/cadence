@@ -5,6 +5,7 @@ import CadenceCore
 
 /// Sessions, milestones, and per-lift progression charts.
 struct HistoryView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.modelContext) private var context
     /// The block the rotations matrix is scoped to; empty falls back to the
     /// active program.
@@ -18,6 +19,12 @@ struct HistoryView: View {
     @Query private var checkIns: [CheckIn]
     @Query(sort: \TrainingInterval.startDate, order: .reverse)
     private var trainingIntervals: [TrainingInterval]
+
+    private var viewPicker: some View {
+        Picker("View", selection: $view) {
+            ForEach(ViewMode.allCases, id: \.self) { Text($0.rawValue) }
+        }
+    }
 
     @State private var view: ViewMode = .rotations
     @State private var rotationDetail: String?
@@ -33,10 +40,14 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             VStack {
-                Picker("View", selection: $view) {
-                    ForEach(ViewMode.allCases, id: \.self) { Text($0.rawValue) }
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        viewPicker.pickerStyle(.menu)
+                            .accessibilityIdentifier("history-view-picker")
+                    } else {
+                        viewPicker.pickerStyle(.segmented)
+                    }
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal)
 
                 switch view {

@@ -1,7 +1,6 @@
 import XCTest
 
-/// Before/after captures for watch design passes, not a behavior test: each
-/// screen the lifter reads mid-set is attached to the result bundle. Skipped
+/// Visual proof checks button geometry and attaches each screen to the result bundle. Skipped
 /// unless the runner gets `CADENCE_WATCH_SCREENSHOTS=1` (pass it to xcodebuild
 /// as `TEST_RUNNER_CADENCE_WATCH_SCREENSHOTS=1`), so CI's watch job pays nothing.
 /// Pull the PNGs out with `xcrun xcresulttool export attachments`.
@@ -17,6 +16,20 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    private func assertControls(_ app: XCUIApplication, _ ids: [String],
+                                file: StaticString = #filePath, line: UInt = #line) {
+        let screen = app.windows.firstMatch.frame
+        var frames = [CGRect]()
+        for id in ids {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 5), id, file: file, line: line)
+            let bounds = button.frame
+            XCTAssertTrue(button.isHittable && screen.contains(bounds), "\(id) \(bounds) in \(screen)", file: file, line: line)
+            XCTAssertFalse(frames.contains { $0.intersects(bounds) }, "\(id) overlaps another control", file: file, line: line)
+            frames.append(bounds)
+        }
     }
 
     private func launch(_ arguments: [String]) -> XCUIApplication {
@@ -44,10 +57,39 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         shoot("01-start")
         app.buttons["start"].tap()
         XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        assertControls(app, ["load", "done", "skipSet"])
         shoot("02-set")
         app.buttons["load"].tap()
         XCTAssertTrue(app.buttons["loadDone"].waitForExistence(timeout: 5))
+        assertControls(app, ["−5", "+5", "loadDone", "dropLoad"])
         shoot("03-load-adjuster")
+    }
+
+    func testCaptureMetricSetAtLargeText() {
+        let app = launch(["--watch-fixture", "--watch-fixture-metric", "--watch-fixture-large-text"])
+        let start = app.buttons["start"]
+        for _ in 0..<3 where !start.isHittable { app.swipeUp() }
+        start.tap()
+        assertControls(app, ["load", "done", "skipSet"])
+        XCTAssertTrue(app.buttons["load"].label.contains("kg"))
+        shoot("10-metric-large-text")
+    }
+
+    func testCaptureExerciseListAndTimer() {
+        let app = launch(["--watch-fixture"])
+        app.buttons["start"].tap()
+        XCTAssertTrue(app.buttons["done"].waitForExistence(timeout: 5))
+        let plank = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Plank'")).firstMatch
+        for _ in 0..<8 where !(plank.waitForExistence(timeout: 3) && plank.isHittable) { app.swipeUp() }
+        XCTAssertTrue(plank.isHittable)
+        shoot("11-exercises")
+        plank.tap()
+        let timer = app.buttons["startTimer"]
+        for _ in 0..<8 where !(timer.waitForExistence(timeout: 3) && timer.isHittable) { app.swipeDown() }
+        assertControls(app, ["startTimer", "skipSet"])
+        timer.tap()
+        assertControls(app, ["Stop", "skipSet"])
+        shoot("12-hold")
     }
 
     /// Rest after a manual Done, its first screen and what scrolls below it.
@@ -79,6 +121,7 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         shoot("06-rest-proposal")
         app.buttons["skipRest"].tap()
         XCTAssertTrue(app.buttons["skipSet"].waitForExistence(timeout: 5))
+        assertControls(app, ["load", "confirmDetected", "dismissDetected", "skipSet"])
         shoot("07-proposal-card")
     }
 

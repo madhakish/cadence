@@ -386,6 +386,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(plate.waitForExistence(timeout: 5))
         for tab in ["Settings", "History", "Program", "Body", "Today"] {
             app.tabBars.buttons[tab].tap()
+            assertPlateButtonClearsTabs()
             assertScrolledEndClearsPlateButton(tab.lowercased(), button: plate)
         }
         // Today was just scrolled to its end; bring the resume card back.
@@ -1205,6 +1206,12 @@ final class VisualProofUITests: XCTestCase {
         let favorite = app.cells.containing(.button, identifier: "Remove Back Squat from Favorites").firstMatch
         revealRootListRows([favorite])
         capture("favorites-accessibility-iphone")
+        let title = app.staticTexts["Favorites"].firstMatch
+        if title.exists {
+            XCTAssertLessThanOrEqual(title.frame.maxY, favorite.frame.minY + 1,
+                                     "The Favorites header covers the first exercise")
+        }
+        XCTAssertTrue(favorite.buttons["Remove Back Squat from Favorites"].firstMatch.isHittable)
     }
 
     func test18DP1CalculatorStates() {
@@ -1370,6 +1377,7 @@ final class VisualProofUITests: XCTestCase {
     func test24TodayTabReturnsToLiveWorkout() {
         let today = app.tabBars.buttons["Today"]
         XCTAssertTrue(today.waitForExistence(timeout: 5))
+        assertPlateButtonClearsTabs()
         capture("after-24-tab-bar-today-iphone")
 
         app.tabBars.buttons["Program"].tap()
@@ -1427,6 +1435,49 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(today.frame.width, 44)
         XCTAssertFalse(today.frame.intersects(app.buttons["Plate calculator"].frame),
                        "the Today mark and the plate button never overlap")
+        assertPlateButtonClearsTabs()
+    }
+
+    func test26BodyHistoryAndSettingsAtAccessibilityTextSize() {
+        app.terminate()
+        app.launchArguments[app.launchArguments.count - 1] = "UICTContentSizeCategoryAccessibilityXXXL"
+        app.launchArguments.append("--body-proof")
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+
+        app.tabBars.buttons["Body"].tap()
+        let weight = element("latest-bodyweight")
+        revealRootListRows([weight])
+        XCTAssertTrue(weight.label.contains("181.5") && weight.label.contains("16.5"), weight.label)
+        capture("after-26-body-accessibility-iphone")
+        let log = app.buttons["Log weight"]
+        revealRootListRows([log])
+        log.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(cancel.isHittable)
+        capture("after-26-weight-entry-accessibility-iphone")
+        cancel.tap()
+
+        app.tabBars.buttons["History"].tap()
+        assertOnFirstScreen(element("history-view-picker"))
+        assertPlateButtonClearsTabs()
+        capture("after-26-history-accessibility-iphone")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 5))
+        assertPlateButtonClearsTabs()
+        capture("after-26-settings-accessibility-iphone")
+    }
+
+    private func assertPlateButtonClearsTabs() {
+        let plate = app.buttons["Plate calculator"]
+        XCTAssertTrue(plate.isHittable)
+        XCTAssertGreaterThanOrEqual(plate.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(plate.frame.height, 44)
+        for tab in app.tabBars.buttons.allElementsBoundByIndex {
+            XCTAssertFalse(tab.frame.intersects(plate.frame),
+                           "Calculator \(plate.frame) overlaps \(tab.label) \(tab.frame)")
+        }
     }
 
     /// App palettes are distinct from the ten equipment themes. Retain both

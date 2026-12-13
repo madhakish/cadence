@@ -110,7 +110,8 @@ final class WatchSessionModel: ObservableObject {
 
     #if DEBUG
     static func fixturePlan(now: Date = Date()) -> WatchPlan {
-        let bench = SyncCatalogExercise(exerciseID: "fixture-bench", name: "Bench Press")
+        let metric = ProcessInfo.processInfo.arguments.contains("--watch-fixture-metric")
+        let bench = SyncCatalogExercise(exerciseID: "fixture-bench", name: metric ? "Close-Grip Bench Press" : "Bench Press")
         let row = SyncCatalogExercise(exerciseID: "fixture-row", name: "Barbell Row")
         func sets(_ weight: Double, _ reps: Int) -> [SyncPlannedSet] {
             (0..<2).map { _ in SyncPlannedSet(id: UUID().uuidString, reps: reps, weightLb: weight, plannedReps: reps,
@@ -124,7 +125,7 @@ final class WatchSessionModel: ObservableObject {
                                                       plannedDurationSeconds: 30)]),
         ])
         let settings = WatchSettings(accessoryRestSeconds: 90, secondaryRestSeconds: 180, mainUpperRestSeconds: 180,
-                                     mainCompoundRestSeconds: 180, autoStartRest: true, haptics: false, unit: "lb",
+                                     mainCompoundRestSeconds: 180, autoStartRest: true, haptics: false, unit: metric ? "kg" : "lb",
                                      healthKitEnabled: false)
         var plan = WatchPlan(next: snapshot, settings: settings, sentAt: now)
         if ProcessInfo.processInfo.arguments.contains("--watch-fixture-motion") {
