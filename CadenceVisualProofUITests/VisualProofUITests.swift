@@ -596,6 +596,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertFalse(app.buttons["5 minutes"].isSelected)
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
         XCTAssertEqual(duration.value as? String, "5 minutes", "Cancel writes nothing")
+        assertExactDurationEntry(duration)
 
         let sound = app.switches["Completion sound"]
         panIntoView(sound)
@@ -653,14 +654,94 @@ final class VisualProofUITests: XCTestCase {
         let zero = element("duration-zero")
         for _ in 0..<4 where !zero.isHittable { app.swipeUp() }
         XCTAssertTrue(zero.isHittable, "the Off choice is reachable at accessibility sizes")
+        let exact = app.staticTexts["Enter exact duration"]
+        panIntoView(exact)
+        exact.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        for component in ["hours", "minutes", "seconds"] {
+            let field = app.textFields["duration-\(component)"]
+            panUntilHittable(field)
+            XCTAssertGreaterThanOrEqual(field.frame.minX, 0)
+            XCTAssertLessThanOrEqual(field.frame.maxX, app.windows.firstMatch.frame.maxX,
+                                     "Exact-entry fields must fit at accessibility sizes")
+        }
+        capture("duration-exact-entry-accessibility-iphone")
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
     }
 
+    /// #372: presets are shortcuts; every second remains directly editable.
+    private func assertExactDurationEntry(_ duration: XCUIElement) {
+        duration.tap()
+        openDisclosure("Enter exact duration")
+        setDurationField("minutes", to: "1")
+        setDurationField("seconds", to: "37")
+        app.buttons["duration-keyboard-done"].tap()
+        let readout = element("duration-readout")
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds")
+        capture("duration-exact-entry-iphone")
+        app.navigationBars.buttons["Save"].firstMatch.tap()
+        XCTAssertEqual(duration.value as? String, "1 minute, 37 seconds")
+
+        duration.tap()
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds", "Exact seconds survive reopening")
+        app.buttons["Add 15 seconds"].tap()
+        XCTAssertEqual(readout.value as? String, "1 minute, 45 seconds")
+        openDisclosure("Enter exact duration")
+        setDurationField("seconds", to: "37")
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds", "Exact entry can restore a value after stepping")
+
+        setDurationField("hours", to: "1")
+        capture("duration-exact-entry-keyboard-iphone")
+        setDurationField("minutes", to: "0")
+        setDurationField("seconds", to: "1")
+        XCTAssertFalse(app.navigationBars.buttons["Save"].firstMatch.isEnabled, "60:01 cannot be saved")
+        XCTAssertTrue(element("duration-entry-error").exists)
+        setDurationField("seconds", to: "0")
+        XCTAssertTrue(app.navigationBars.buttons["Save"].firstMatch.isEnabled, "60:00 remains valid")
+
+        setDurationField("hours", to: "0")
+        setDurationField("seconds", to: "90")
+        XCTAssertEqual(readout.value as? String, "1 minute, 30 seconds", "Extra seconds normalize through the existing parser")
+        setDurationField("seconds", to: "0")
+        XCTAssertEqual(readout.value as? String, "Off", "Exact zero keeps the caller's zero meaning")
+        app.navigationBars.buttons["Cancel"].firstMatch.tap()
+        XCTAssertEqual(duration.value as? String, "1 minute, 37 seconds", "Cancel discards exact-entry edits too")
+    }
+
+    private func setDurationField(_ component: String, to value: String) {
+        let field = app.textFields["duration-\(component)"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        panUntilHittable(field)
+        let old = field.value as? String ?? ""
+        // Exercise the padded part of the 44 pt target as well as the text.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        guard app.buttons["duration-keyboard-done"].waitForExistence(timeout: 5) else {
+            XCTFail("Tapping the padded \(component) field did not open the number pad")
+            return
+        }
+        // With a software keyboard the number pad, then the floating Done band
+        // above it, covered the fields: you typed blind and taps on the other
+        // fields went nowhere. isHittable ignores that band, so compare frames.
+        let done = app.buttons["duration-keyboard-done"]
+        let revealed = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in field.isHittable && field.frame.maxY <= done.frame.minY },
+            object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [revealed], timeout: 3), .completed,
+                       "The focused \(component) field ends above the keyboard's Done band")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
+        XCTAssertEqual(field.value as? String, value, "Exact-entry typing must replace the complete component")
+    }
+
     private func panUntilHittable(_ target: XCUIElement) {
-        for _ in 0..<24 where !(target.exists && target.isHittable) {
+        // `for … where` filters passes; it never stops, so it re-snapshotted
+        // the hierarchy 24 times per call even once the target was reachable.
+        // At 11 exact-entry fields a run, one bad snapshot ("Activation point
+        // invalid") failed a field that had been hittable for 3 s (#418).
+        var pans = 0
+        while pans < 24 && !(target.exists && target.isHittable) {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
             start.press(forDuration: 0.01, thenDragTo: end)
+            pans += 1
         }
         XCTAssertTrue(target.isHittable, "\(target) scrolled into reach")
     }
