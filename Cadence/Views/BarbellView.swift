@@ -163,6 +163,7 @@ struct BarbellStageView: View {
     var plateStyle: PlateVisualStyle = .steel
     var plateTheme: PlateThemeID = .custom
     var caption = "Mirrored stack · counts are per side"
+    var showsLoadNotes = true
     var onExpand: (() -> Void)?
 
     var body: some View {
@@ -171,31 +172,25 @@ struct BarbellStageView: View {
                 BarbellView(solution: solution, plateStyle: plateStyle, plateTheme: plateTheme, presentation: .fullBar)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onExpand)
-                HStack {
-                    Text("Tap to inspect").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button(action: onExpand) {
-                        Label("Larger view", systemImage: "arrow.up.right")
-                            .labelStyle(.titleAndIcon)
-                            .font(.callout.bold())
-                            .frame(minHeight: 44)
-                            // A plain button hit-tests its glyphs only; the
-                            // 44 pt frame is the target only with a shape.
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.primary)
-                    .accessibilityLabel("Inspect loaded bar and explode plates")
-                    .accessibilityIdentifier("expand-loaded-bar")
+                Button(action: onExpand) {
+                    Label("Inspect bar", systemImage: "arrow.up.right")
+                        .labelStyle(.titleAndIcon)
+                        .font(.callout.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .foregroundStyle(.primary)
+                .accessibilityLabel("Inspect loaded bar and explode plates")
+                .accessibilityIdentifier("expand-loaded-bar")
             } else {
                 BarbellView(solution: solution, plateStyle: plateStyle, plateTheme: plateTheme, presentation: .fullBar)
                 Text(caption).font(.caption).foregroundStyle(.secondary)
             }
-            if abs(solution.deviationLb) > 0.01 {
+            if showsLoadNotes && abs(solution.deviationLb) > 0.01 {
                 Text("Difference: \(solution.deviationLb > 0 ? "+" : "")\(Weight.trim(solution.deviationLb, decimals: 2)) lb")
                     .font(.caption.bold()).foregroundStyle(Theme.warn)
-            } else if !solution.satisfiesPolicy {
+            } else if showsLoadNotes && !solution.satisfiesPolicy {
                 Text("Closest available · policy not exact").font(.caption.bold()).foregroundStyle(Theme.warn)
             }
         }
@@ -242,27 +237,17 @@ struct BarbellInspectionView: View {
             .accessibilityLabel("\(exploded ? "Exploded" : "Assembled") bar, \(Weight.both(lb: solution.loadout.totalLb))")
             .accessibilityHint(exploded ? "The near sleeve's plates are slid out; both sides are mirrored. Tap to assemble." : "The whole loaded bar. Tap to slide the plates out and inspect each one.")
             .accessibilityChildren { BarbellView.plateChildren(scene: scene, loadout: solution.loadout, exactDenominations: true) }
-            Button(exploded ? "Plates slid out · tap to assemble" : "Loaded bar · tap to inspect") { toggle() }
+            Button(action: toggle) {
+                Label(exploded ? "Assemble bar" : "Explode plates",
+                      systemImage: exploded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                    .font(.callout.bold())
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
                 .buttonStyle(.plain)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(minHeight: 44)
                 .accessibilityLabel(exploded ? "Assemble bar" : "Explode plates")
                 .accessibilityValue(exploded ? "Exploded" : "Assembled")
                 .accessibilityIdentifier("barbell-explode-toggle")
-            Text("Plates per side").font(.headline)
-            ForEach(Array(solution.loadout.perSide.enumerated()), id: \.offset) { _, count in
-                HStack(spacing: 12) {
-                    PlateFaceBadge(plateTheme: plateTheme, plate: count.plate, style: plateStyle, exactDenomination: true)
-                    Text(inspectionPlateLabel(count.plate)).font(.body.monospacedDigit())
-                    Spacer()
-                    Text("× \(count.count)").font(.body.bold().monospacedDigit())
-                }
-                .accessibilityElement(children: .combine)
-            }
-            if solution.loadout.perSide.isEmpty {
-                Text(solution.loadout.collarLb > 0 ? "Bar + collars" : "Bar only")
-            }
             if !solution.satisfiesPolicy {
                 Label("Closest available · policy not exact", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.warn)
@@ -285,12 +270,13 @@ struct BarbellInspectionView: View {
 struct LoadoutSummaryView: View {
     let requestedLb: Double?
     let loadout: Loadout
+    var targetUnit: WeightUnit = .lb
     var plateStyle: PlateVisualStyle = .steel
     var plateTheme: PlateThemeID = .custom
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            LoadoutTotalView(requestedLb: requestedLb, loadout: loadout)
+            LoadoutTotalView(requestedLb: requestedLb, loadout: loadout, targetUnit: targetUnit)
             Divider()
             LoadoutContentsView(loadout: loadout, plateStyle: plateStyle, plateTheme: plateTheme)
         }
@@ -300,12 +286,20 @@ struct LoadoutSummaryView: View {
 struct LoadoutTotalView: View {
     let requestedLb: Double?
     let loadout: Loadout
+    var targetUnit: WeightUnit = .lb
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// The achieved total keeps its display proportion and follows Dynamic Type.
     @ScaledMetric(relativeTo: .body) private var totalSize: CGFloat = 40
 
+    private func targetWeight(_ lb: Double) -> String {
+        let value = targetUnit == .kg ? Weight.kg(fromLb: lb) : lb
+        return "\(Weight.trim(value, decimals: 2)) \(targetUnit.rawValue)"
+    }
+
     private var differenceLb: Double? {
-        requestedLb.map { loadout.totalLb - $0 }
+        guard let requestedLb else { return nil }
+        let difference = loadout.totalLb - requestedLb
+        return abs(difference) >= Weight.toLb(0.005, from: targetUnit) ? difference : nil
     }
 
     var body: some View {
@@ -344,12 +338,15 @@ struct LoadoutTotalView: View {
             }
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
             if let requestedLb, let differenceLb {
-                let sign = differenceLb > 0.005 ? "+" : ""
+                let sign = differenceLb > 0 ? "+" : ""
                 VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
-                    Text("\(sign)\(Weight.trim(differenceLb, decimals: 2)) lb")
+                    if abs(differenceLb) > PlateMath.toleranceLb {
+                        Text("Off target").font(.caption.bold()).foregroundStyle(Theme.warn)
+                    }
+                    Text("\(sign)\(targetWeight(differenceLb))")
                         .font(.callout.bold().monospacedDigit())
                         .foregroundStyle(abs(differenceLb) > 0.01 ? Theme.warn : .secondary)
-                    Text("from \(Weight.trim(requestedLb)) lb")
+                    Text("from \(targetWeight(requestedLb))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -363,8 +360,9 @@ struct LoadoutTotalView: View {
     private var accessibilitySummary: String {
         var parts = ["Achieved total, bar included, \(Weight.both(lb: loadout.totalLb))"]
         if let requestedLb, let differenceLb {
-            let sign = differenceLb > 0.005 ? "plus " : (differenceLb < -0.005 ? "minus " : "")
-            parts.append("from \(Weight.trim(requestedLb)) lb, \(sign)\(Weight.trim(abs(differenceLb), decimals: 2)) lb")
+            if abs(differenceLb) > PlateMath.toleranceLb { parts.append("Off target") }
+            let sign = differenceLb > 0 ? "plus" : "minus"
+            parts.append("from \(targetWeight(requestedLb)), \(sign) \(targetWeight(abs(differenceLb)))")
         }
         return parts.joined(separator: ", ")
     }
@@ -398,7 +396,8 @@ struct LoadoutContentsView: View {
                  kind: PlateGeometry.familyLabel(PlateTheme.family(count.plate, theme: plateTheme, style: plateStyle)))
         }
         if loadout.collarLb > 0 {
-            result.append(Cell(id: "collars", plate: nil, count: "2 collars", kind: "Outermost"))
+            result.append(Cell(id: "collars", plate: nil, count: "2 collars",
+                               kind: "\(Weight.trim(loadout.collarLb)) lb total"))
         }
         return result
     }
@@ -420,9 +419,12 @@ struct LoadoutContentsView: View {
             .accessibilityElement(children: .combine)
 
             if !cells.isEmpty {
+                Text("Both sides")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.secondary)
                 LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize
                           ? [GridItem(.flexible())]
-                          : [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
+                          : [GridItem(.adaptive(minimum: 138), spacing: 8)], spacing: 8) {
                     ForEach(cells) { cell in
                         LoadoutCell(cell: cell, style: plateStyle, theme: plateTheme)
                     }

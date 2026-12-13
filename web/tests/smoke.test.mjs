@@ -1680,7 +1680,7 @@ ok(withBarOverride.exercises[0].sets.filter((s) => s.isWarmup).every((set) => se
 const clockEl = document.querySelector("#session-bar .clock");
 const startBtn = document.querySelector("#session-bar button[aria-label^='Start the workout clock']");
 ok(clockEl.textContent.includes("not started"), "[INV-OPEN-IS-NOT-START] opening a session does not start its clock");
-ok(startBtn && startBtn.style.display !== "none", "an explicit Start workout control is offered");
+ok(startBtn && startBtn.style.display !== "none" && startBtn.textContent === "Start clock", "starting the clock is explicit");
 startBtn.click(); await tick();
 ok(clockEl.textContent.includes("session"), "starting explicitly runs the session clock");
 const resetBtn = document.querySelector("#session-bar button[aria-label^='Reset this session']");

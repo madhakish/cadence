@@ -26,7 +26,12 @@ for (const explode of [false, true]) {
   assert.equal(svg.querySelectorAll('.barbell-collar').length, explode ? 0 : 1);
   assert.ok([...svg.querySelectorAll('image')].every(n => n.getAttribute('href').includes('/assets/photo/')));
   const near = scene.discs.filter(d => d.side < 0);
+  assert.ok(svg.querySelector('image[href$="/AstraBumperDetail.png"]'), 'rubber retains the Astra grain');
   if (explode) {
+    const lock = svg.querySelector('.barbell-collar-near');
+    const left = Number(lock.getAttribute('x')), width = Number(lock.getAttribute('width'));
+    assert.ok(left > 0 && width > 0 && left + width <= near.at(-1).x - near.at(-1).rx - 20,
+      'the loose clamp clears the fractional plate and fits the canvas');
     for (let i=1; i < near.length; i++)
       assert.ok(near[i].back.x + near[i].rx < near[i-1].x - near[i-1].rx, 'adjacent exploded rims have visible air');
   } else {

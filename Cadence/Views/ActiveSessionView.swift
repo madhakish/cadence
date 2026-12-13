@@ -372,7 +372,7 @@ struct ActiveSessionView: View {
                             workoutClock.end()
                         } label: { Label("Reset to not started", systemImage: "stop.circle") }
                     } else {
-                        Button { startWorkout() } label: { Label("Start workout", systemImage: "play.fill") }
+                        Button { startWorkout() } label: { Label("Start workout clock", systemImage: "stopwatch") }
                     }
                     Divider()
                     Divider()
@@ -2692,7 +2692,7 @@ private struct SessionBottomBar: View {
                     if dynamicTypeSize.isAccessibilitySize {
                         Image(systemName: "play.fill")
                     } else {
-                        Label("Start workout", systemImage: "play.fill")
+                        Label("Start clock", systemImage: "stopwatch")
                     }
                 }
                     .font(.callout.weight(.semibold))
@@ -2700,9 +2700,9 @@ private struct SessionBottomBar: View {
                     .minimumScaleFactor(0.7)
                     .frame(minHeight: 32)
             }
-            .accessibilityLabel("Start workout")
+            .accessibilityLabel("Start workout clock")
             .modifier(SecondaryUnlessAlone(alone: done == nil && hold == nil))
-            .accessibilityHint("Begins the workout clock for this session")
+            .accessibilityHint("Timing is optional. You can log sets with the clock stopped.")
         }
     }
 
@@ -2837,7 +2837,7 @@ private struct SessionBottomBar: View {
     }
 }
 
-/// Accent is for the next act. A bar control that isn't it (Start workout,
+/// Accent is for the next act. A bar control that isn't it (Start clock,
 /// manual rest while Done is on screen) wears steel instead.
 private struct SecondaryUnlessAlone: ViewModifier {
     let alone: Bool

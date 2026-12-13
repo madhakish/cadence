@@ -33,7 +33,9 @@ python3 docs/design-pass/photographic-equipment/export_parts.py --check
 python3 web/tools/export-astra-equipment.py
 ```
 
-The iPhone visual-proof workflow runs the production renderer on the simulator and exports the PNGs. With the web development dependencies installed, this compares the near and far bumper silhouettes and floor shadows against the source and checks that adding a second plate visibly widens the stack.
+The iPhone visual-proof workflow runs the production renderer on the simulator and exports the PNGs. RenderLab checks that a collar clears the outer plate by at least 10 points on single and mixed stacks. The mixed stack uses a 15 kg bar, 2 lb of collars and one each of 20 kg, 1.125 kg and 1.125 lb per side.
+
+The comparison checks the near and far bumper silhouettes, floor shadows and the extra width of a second plate. At 390 × 219 points it compares the sleeve, shaft, rubber tread and oak against Astra 03. Each patch must stay within 26 luminance levels of the reference median on a 0 to 255 scale. The span between its 5th and 95th percentiles must stay between 60% and 155% of Astra’s span. With the web development dependencies installed, run the comparison on the exported PNGs.
 
 ```sh
 node web/tools/check-native-bumper-capture.mjs /path/to/studio-renders

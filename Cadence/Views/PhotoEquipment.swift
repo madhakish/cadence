@@ -5,7 +5,7 @@ import UIKit
 /// can change independently. The reflective insert and steel hardware stay in colour.
 enum PhotoEquipment {
     static let stageNames = ["AstraPhotoStage", "AstraPhotoStageWalnut", "AstraPhotoStageWhiteOak", "AstraPhotoStageMaple"]
-    static let componentNames = ["PhotoFaceRubber", "PhotoFaceBlackRubber", "PhotoFaceCoated", "PhotoFaceGloss",
+    static let componentNames = ["AstraBumperDetail", "PhotoFaceRubber", "PhotoFaceBlackRubber", "PhotoFaceCoated", "PhotoFaceGloss",
                                  "PhotoFaceIron", "PhotoFaceHammertone", "PhotoFaceMachined", "PhotoHub", "PhotoBrand",
                                  "PhotoEdgeRubber", "PhotoEdgeCoated", "PhotoEdgeIron",
                                  "PhotoShaft", "PhotoSleeve", "PhotoShoulder", "PhotoCollar", "PhotoEndcap", "PhotoHubWarm", "PhotoLock", "PhotoMark45lb", "PhotoMark20kg", "PhotoMark15kg"]
@@ -73,6 +73,10 @@ enum PhotoEquipment {
             UIColor(rgb: rgb).setFill()
             UIRectFillUsingBlendMode(rect, .sourceIn)
             photo.draw(in: rect, blendMode: .hardLight, alpha: 1)
+            if name == "PhotoEdgeRubber" {
+                // Reinforce the reflected strip and pits in the original tread.
+                photo.draw(in: rect, blendMode: .softLight, alpha: 0.22)
+            }
             // The lighting and reflected oak are in the photographed exposure.
             // A translucent brown overprint would lift the shadows on blue rubber.
             if !name.hasPrefix("PhotoEdge") {
@@ -137,6 +141,15 @@ enum PhotoEquipment {
         let image = UIGraphicsImageRenderer(size: rect.size, format: format()).image { output in
             let context = output.cgContext
             photo.draw(in: rect)
+            if material.finish == .rubber, let grain = UIImage(named: "AstraBumperDetail") {
+                // Use the middle of the neutral rubber sample at a scale
+                // that survives the phone downsample. Leave the insert clean.
+                context.saveGState()
+                context.addEllipse(in: rect.insetBy(dx: 2, dy: 2))
+                context.clip()
+                grain.draw(in: rect.insetBy(dx: -centre, dy: -centre), blendMode: .hardLight, alpha: 0.36)
+                context.restoreGState()
+            }
             if let band = PlateTheme.band(plate, theme: theme) {
                 context.setStrokeColor(UIColor(rgb: band).withAlphaComponent(0.83).cgColor)
                 context.setLineWidth(diameter * 0.022)
