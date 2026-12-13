@@ -55,8 +55,6 @@ it stops being true. Keep this file short enough to read every time.
 - The hosted workout accessibility audit can exceed XCTest's deadline in one
   combined call. Each of the six audit types gets a separate call on that
   screen, using the same issue handler and assertions.
-- The Exercise Library search can expose a star in both Recent and the matching
-  category. The favorites proofs wait for keyboard dismissal and check that the
-  chosen star is inside the list viewport before tapping it once. Revealing the
-  star can move Movement under the navigation bar at 375 points. Reveal both
-  filter rows after starring before opening either menu.
+- After Exercise Library search, wait for keyboard dismissal and reveal the
+  star. Revealing the star can put Movement under the navigation bar at 375
+  points. Reveal both filter rows after starring before opening their menus.
