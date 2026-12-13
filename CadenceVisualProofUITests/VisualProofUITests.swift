@@ -529,6 +529,13 @@ final class VisualProofUITests: XCTestCase {
                 revealRootListRows(warmups + [working], viewport: viewport)
             } else {
                 for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+                // The group can be hittable with its edit button behind the pinned name.
+                let top = app.buttons["exercise-info-Back Squat"].frame.maxY + 8
+                let viewport = CGRect(x: 0, y: top, width: app.windows.firstMatch.frame.width,
+                                      height: element("session-bottom-bar").frame.minY - top)
+                let edit = working.buttons["Edit sets"]
+                revealRootListRows([edit], viewport: viewport)
+                XCTAssertTrue(edit.isHittable)
             }
             capture("after-23-set-plan-expanded\(suffix)-iphone")
             if !suffix.isEmpty { continue }
@@ -1128,8 +1135,11 @@ final class VisualProofUITests: XCTestCase {
             let delta = frame.minY < viewport.minY
                 ? viewport.minY - frame.minY + 4
                 : viewport.maxY - frame.maxY - 4
-            // A drag shorter than the pan threshold becomes a Menu tap.
-            let distance = max(64, min(80, abs(delta)))
+            // A 64 pt drag oscillates across both edges when the group
+            // leaves less than 64 pt of spare room. Aim for the center.
+            let distance = viewport.height - frame.height < 64
+                ? max(28, min(80, abs(viewport.midY - frame.midY)))
+                : max(64, min(80, abs(delta)))
             scrollRootList(by: delta < 0 ? -distance : distance, viewport: suppliedViewport)
         }
         for row in rows {
@@ -1201,7 +1211,9 @@ final class VisualProofUITests: XCTestCase {
         // reveal chased it. Return to the top so it names the Favorites row.
         // At this size that row starts below the fold and is not built yet;
         // the reveal scrolls down in short steps and asserts it exists.
-        for _ in 0..<6 where !search.isHittable { app.swipeDown() }
+        for _ in 0..<12 where !search.exists || !search.isHittable {
+            app.swipeDown(velocity: .fast)
+        }
         XCTAssertTrue(search.isHittable)
         let favorite = app.cells.containing(.button, identifier: "Remove Back Squat from Favorites").firstMatch
         revealRootListRows([favorite])
@@ -1513,10 +1525,12 @@ final class VisualProofUITests: XCTestCase {
             app.buttons["Plate calculator"].tap()
             let target = app.textFields["plate-target"]
             XCTAssertTrue(target.waitForExistence(timeout: 10))
+            XCTAssertTrue(target.isHittable)
             target.tap()
-            target.typeText("139")
             let done = app.buttons["plate-target-done"]
             XCTAssertTrue(done.waitForExistence(timeout: 10))
+            target.typeText("139")
+            XCTAssertTrue(done.isHittable)
             done.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
             capture("after-19-app-theme-\(theme)-calculator-iphone")

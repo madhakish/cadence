@@ -5,10 +5,21 @@ import XCTest
 /// as `TEST_RUNNER_CADENCE_WATCH_SCREENSHOTS=1`), so CI's watch job pays nothing.
 /// Pull the PNGs out with `xcrun xcresulttool export attachments`.
 final class CadenceWatchScreenshotTests: XCTestCase {
+    private var runningApp: XCUIApplication?
+
     override func setUpWithError() throws {
         continueAfterFailure = false
         try XCTSkipUnless(ProcessInfo.processInfo.environment["CADENCE_WATCH_SCREENSHOTS"] == "1",
                           "captures run only on request")
+    }
+
+    override func tearDown() {
+        if let app = runningApp {
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+            runningApp = nil
+        }
+        super.tearDown()
     }
 
     private func shoot(_ name: String) {
@@ -35,6 +46,7 @@ final class CadenceWatchScreenshotTests: XCTestCase {
     private func launch(_ arguments: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = arguments
+        runningApp = app
         app.launch()
         XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 10))
         return app

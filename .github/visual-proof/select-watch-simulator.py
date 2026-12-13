@@ -17,10 +17,5 @@ matches = [t for t in types if t["name"].startswith("Apple Watch") and size in t
 if not matches:
     sys.exit(f"No Apple Watch device type for {size}")
 watch = max(matches, key=lambda t: t["minRuntimeVersion"])
-devices = json.loads(simctl("list", "devices", "available", "-j"))["devices"]
-for device in devices.get(runtime["identifier"], []):
-    if device["deviceTypeIdentifier"] == watch["identifier"]:
-        print(device["udid"])
-        break
-else:
-    print(simctl("create", watch["name"], watch["identifier"], runtime["identifier"]))
+# The fixture is standalone. Create an unpaired Watch on this hosted VM.
+print(simctl("create", watch["name"], watch["identifier"], runtime["identifier"]))
