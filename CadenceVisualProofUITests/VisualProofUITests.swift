@@ -1445,6 +1445,10 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(countdown.waitForExistence(timeout: 5))
         let started = try XCTUnwrap(restSeconds(countdown))
 
+        // The logger is a full-screen cover with no tab bar; Back keeps the
+        // open session and its rest, as a lifter leaving it would.
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 10))
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 10))
         openDisclosure("Appearance & accessibility")
