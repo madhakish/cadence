@@ -65,6 +65,7 @@ assert_job_contains core-tests "runs-on: macos-latest"
 assert_job_contains core-tests "name: CadenceCore tests (Linux)"
 assert_job_not_contains core-tests "container:"
 assert_job_contains core-tests "xcrun swiftc -parse"
+assert_job_contains core-tests "CadenceVisualProofUITests -name"
 assert_job_contains core-tests "run: xcrun swift test"
 assert_job_contains web-tests "needs: changes"
 for job in core-tests web-tests simulator-build device-build watch-smoke store-build migration-tests native-smoke testflight deploy-web; do
@@ -75,6 +76,20 @@ assert_job_contains simulator-build "needs: [changes, core-tests, web-tests]"
 assert_job_contains store-build "needs: [changes, core-tests, web-tests, signing-preflight]"
 assert_job_contains migration-tests "needs: [changes, core-tests, web-tests]"
 assert_job_contains changes "bash .github/scripts/cancel-stale-pr-runs.sh"
+assert_file_contains .github/scripts/preflight.sh "make test-equipment"
+assert_job_contains visual-proof "needs: app-build"
+assert_job_contains visual-proof "uses: ./.github/workflows/visual-proof.yml"
+assert_job_contains visual-proof "validated: true"
+assert_job_contains equipment-proof "needs: [changes, app-build]"
+assert_job_contains equipment-proof "needs.changes.outputs.equipment-proof == 'true'"
+assert_job_contains equipment-proof "uses: ./.github/workflows/equipment-context-proof.yml"
+for proof in visual-proof equipment-proof; do
+  assert_job_contains "$proof" "needs.app-build.result == 'success'"
+  assert_job_contains "$proof" "github.event_name == 'pull_request'"
+  assert_job_contains "$proof" "github.event.pull_request.head.repo.full_name == github.repository"
+  assert_job_not_contains "$proof" "secrets:"
+  assert_job_not_contains "$proof" ": write"
+done
 # CI, `make check` and pre-commit share one preflight script.
 assert_job_contains changes "run: bash .github/scripts/preflight.sh"
 assert_file_contains .github/scripts/preflight.sh "node --test .github/scripts/test-repository-hygiene.mjs"
@@ -331,7 +346,11 @@ ruby -ryaml -e '
     bare = jobs.reject { |_, job| job["timeout-minutes"] || job["uses"] }.keys
     abort "#{path}: jobs without timeout-minutes: #{bare.join(", ")}" unless bare.empty?
   end' .github/workflows/*.yml
-if grep -n "uses:" .github/workflows/*.yml | grep -vE "uses: [^@ ]+@[0-9a-f]{40} # v[0-9]"; then
+# Local workflow calls execute the caller's commit. Only the two exact job
+# references in ci.yml qualify. Every action step still needs its SHA.
+if grep -n "uses:" .github/workflows/*.yml |
+  grep -vE '^\.github/workflows/ci\.yml:[0-9]+:    uses: \./\.github/workflows/(visual-proof|equipment-context-proof)\.yml$' |
+  grep -vE "uses: [^@ ]+@[0-9a-f]{40} # v[0-9]"; then
   echo "pin every action to a full commit SHA with a version comment" >&2
   exit 1
 fi

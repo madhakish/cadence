@@ -25,13 +25,17 @@ PHONE_SIM ?= iPhone 17
 WATCH_SIM ?= Apple Watch SE 3 (40mm)
 DERIVED   ?= build/DerivedData
 
-.PHONY: help check test test-core test-web native native-phone native-watch signing hooks who
+.PHONY: help check test-equipment test test-core test-web native native-phone native-watch signing hooks who
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  make %-13s %s\n", $$1, $$2}'
 
 check: ## Fast repository checks (CI preflight; also the pre-commit hook)
 	bash .github/scripts/preflight.sh
+
+test-equipment: ## Check shared plate geometry and native photo inventory without installing packages
+	node web/tests/barbell-inspector.test.mjs
+	node web/tests/astra-inventory.mjs
 
 test: check test-core test-web ## Everything that runs without Xcode
 
