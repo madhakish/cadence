@@ -134,6 +134,9 @@ enum VisualProofSeed {
         }
         // Additional DP-1 calculator states alter only this disposable rack.
         // The production solver and calculator remain the owners of results.
+        if ProcessInfo.processInfo.arguments.contains("--body-proof") {
+            context.insert(BodyweightEntry(date: Date(), weightLb: 181.5, bodyFatPercent: 16.5))
+        }
         applyPlateProofScenario(to: gym, context: context)
         try context.save()
         // The DEBUG-only visual fixture is synthetic and in memory. Replay
