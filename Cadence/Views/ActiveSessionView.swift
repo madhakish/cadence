@@ -1474,6 +1474,8 @@ private struct ExerciseSection: View {
                     }
                 }
             }
+            // A pinned exercise name must stay legible as set controls pass underneath.
+            .background(Theme.background)
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let sessionProgress {

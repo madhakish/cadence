@@ -4,6 +4,25 @@ import XCTest
 /// Fixture launch arguments configure inventory; visible controls exercise
 /// the calculator. No result or artwork is supplied by the test.
 enum CalculatorProofCases {
+    private static func checkEmptyBar(_ app: XCUIApplication, test: XCTestCase) {
+        let inspect = app.buttons["expand-loaded-bar"]
+        XCTAssertTrue(inspect.waitForExistence(timeout: 5))
+        XCTAssertEqual(inspect.label, "Inspect bar")
+        for _ in 0..<3 where !inspect.isHittable { app.swipeUp() }
+        XCTAssertTrue(inspect.isHittable)
+        inspect.tap()
+        let sheet = app.navigationBars["Loaded bar"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        let artwork = app.descendants(matching: .any)["barbell-inspection-artwork"].firstMatch
+        XCTAssertTrue(artwork.waitForExistence(timeout: 5))
+        XCTAssertTrue(artwork.label.hasPrefix("Assembled bar"), artwork.label)
+        XCTAssertGreaterThan(artwork.frame.height, 0)
+        XCTAssertFalse(app.buttons["barbell-explode-toggle"].exists)
+        capture(test, "after-calculator-empty-bar-iphone")
+        sheet.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+    }
+
     static func run(in test: XCTestCase, legacy: Bool = false) {
         let app = XCUIApplication()
         for (scenario, target) in [("lb-exact", "135"), ("mixed", "139"),
@@ -41,6 +60,7 @@ enum CalculatorProofCases {
             if scenario == "mixed" {
                 for _ in 0..<4 where !app.segmentedControls.buttons["On the bar"].isHittable { app.swipeDown() }
                 app.segmentedControls.buttons["On the bar"].tap()
+                if !legacy { checkEmptyBar(app, test: test) }
                 let count = app.steppers.matching(NSPredicate(format: "label CONTAINS '1.25' AND label CONTAINS 'kg'")).firstMatch
                 // A SwiftUI Stepper can expose a non-hittable grouping
                 // element even while its Increment button is on screen.
