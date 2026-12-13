@@ -1,11 +1,24 @@
 // Compare iPhone RenderLab's one-pair and two-pair photographs to the Astra camera.
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const captures = process.argv[2];
 assert(captures, "Pass the directory of native RenderLab PNGs");
+// Check every exported frame before measuring selected material patches.
+// Reading raw pixels also detects a PNG truncated after its header.
+const dimensions = { diag: [1672, 941], row: [1170, 252], hero: [1170, 657], blowup: [1170, 900] };
+const files = (await readdir(captures)).filter(name => name.endsWith(".png")).sort();
+assert.equal(files.length, 25, "Expected the environment and 24 equipment views");
+for (const [index, name] of files.entries()) {
+  const [number, kind] = name.split("-");
+  assert.equal(number, String(index).padStart(2, "0"), "Missing or duplicate studio image at " + name);
+  const { info } = await sharp(join(captures, name), { failOn: "warning" }).raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], dimensions[kind], name);
+}
+
 const reference = fileURLToPath(new URL("../../docs/design-pass/astra-2026-11-01/03-platform-oak-blue.png", import.meta.url));
 const regions = { near: [175, 110, 600, 710], far: [1110, 110, 1580, 710] };
 const width = 1672, height = 941;
@@ -110,6 +123,26 @@ for (const [material, area] of Object.entries({
     if (Math.abs(actual.middle - target.middle) > 26 || ratio < .60 || ratio > 1.55) {
       errors.push(`${load} ${material} lost the Astra exposure at 390 pt`);
     }
+  }
+}
+// Mixed units, 390 × 300 pt. These are the luma median and 95th minus
+// 5th percentile measured on the approved #422 native capture. Geometry
+// alone cannot tell whether the clamp and both fractionals were painted.
+const mixed = await sharp(join(captures, "23-blowup-collared-mixed.png"))
+  .resize(390, 300, { fit: "fill" }).removeAlpha().toColourspace("srgb").raw().toBuffer();
+for (const [part, area, median, contrast] of [
+  ["collar", [77, 134, 104, 162], 114, 135],
+  ["1.125 lb", [115, 116, 150, 169], 27, 138],
+  ["1.125 kg", [211, 105, 247, 158], 28, 148],
+  ["sleeve", [282, 115, 315, 132], 89, 221],
+  ["20 kg tread", [351, 85, 368, 148], 79, 90],
+  ["oak", [160, 203, 230, 233], 152, 108],
+]) {
+  const actual = exposure(mixed, area);
+  const ratio = actual.contrast / contrast;
+  console.log(`Mixed inspection ${part}: median ${actual.middle.toFixed(1)}, contrast ${ratio.toFixed(2)}x baseline`);
+  if (Math.abs(actual.middle - median) > 26 || ratio < .60 || ratio > 1.55) {
+    errors.push(`Mixed inspection lost the ${part} exposure at 390 pt`);
   }
 }
 assert.equal(errors.length, 0, errors.join("\n"));

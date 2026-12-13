@@ -54,8 +54,15 @@ final class WatchSessionModel: ObservableObject {
     }
     /// A detected set waiting for Confirm (tap-to-confirm mode).
     @Published private(set) var proposal: Proposal?
-    /// Reps of the set just completed by detection, for "N reps · Edit".
-    @Published private(set) var autoLoggedReps: Int?
+    /// Keep the receipt only for the rest started by this detection.
+    /// Read reps from the synced set so a correction on the phone is visible.
+    @Published private var autoLoggedSetID: String?
+    var autoLoggedReps: Int? {
+        guard let id = autoLoggedSetID, id == lastLoggedSetID,
+              let replica = endpoint?.replica, replica.rest.value != nil,
+              let set = replica.sets[id], set.status.value == .completed, set.isVisible else { return nil }
+        return set.reps.value
+    }
     /// Loads changed on the watch for sets not logged yet, by set ID: what the
     /// set screen shows and what any completion of the set logs.
     @Published private(set) var adjustedLoads: [String: Double] = [:]
@@ -110,7 +117,8 @@ final class WatchSessionModel: ObservableObject {
 
     #if DEBUG
     static func fixturePlan(now: Date = Date()) -> WatchPlan {
-        let bench = SyncCatalogExercise(exerciseID: "fixture-bench", name: "Bench Press")
+        let metric = ProcessInfo.processInfo.arguments.contains("--watch-fixture-metric")
+        let bench = SyncCatalogExercise(exerciseID: "fixture-bench", name: metric ? "Close-Grip Bench Press" : "Bench Press")
         let row = SyncCatalogExercise(exerciseID: "fixture-row", name: "Barbell Row")
         func sets(_ weight: Double, _ reps: Int) -> [SyncPlannedSet] {
             (0..<2).map { _ in SyncPlannedSet(id: UUID().uuidString, reps: reps, weightLb: weight, plannedReps: reps,
@@ -124,7 +132,7 @@ final class WatchSessionModel: ObservableObject {
                                                       plannedDurationSeconds: 30)]),
         ])
         let settings = WatchSettings(accessoryRestSeconds: 90, secondaryRestSeconds: 180, mainUpperRestSeconds: 180,
-                                     mainCompoundRestSeconds: 180, autoStartRest: true, haptics: false, unit: "lb",
+                                     mainCompoundRestSeconds: 180, autoStartRest: true, haptics: false, unit: metric ? "kg" : "lb",
                                      healthKitEnabled: false)
         var plan = WatchPlan(next: snapshot, settings: settings, sentAt: now)
         if ProcessInfo.processInfo.arguments.contains("--watch-fixture-motion") {
@@ -164,6 +172,13 @@ final class WatchSessionModel: ObservableObject {
     /// `fixtureMotionSignal`: a test that works on the set before it is
     /// detected must finish first, however slow the simulator (#368).
     private func startFixtureMotion() {
+        if ProcessInfo.processInfo.arguments.contains("--watch-fixture-phone-rest") {
+            var token: Int32 = 0
+            notify_register_dispatch("com.madhakish.Cadence.watch-fixture.phone-rest", &token, .main) { [weak self] token in
+                notify_cancel(token)
+                MainActor.assumeIsolated { self?.fixturePhoneRest() }
+            }
+        }
         guard ProcessInfo.processInfo.arguments.contains("--watch-fixture-motion-on-signal") else {
             return playFixtureMotion(after: 10)
         }
@@ -193,6 +208,16 @@ final class WatchSessionModel: ObservableObject {
                 self?.feed(batch)
             }
         }
+    }
+
+    /// Causally follow the Watch timer with an independent phone timer.
+    private func fixturePhoneRest() {
+        guard let endpoint else { return }
+        var phone = SyncEndpoint(device: .phone)
+        for op in endpoint.outbox { phone.receive(op) }
+        let rest = RestClock.start(total: 90, now: Date().timeIntervalSince1970)
+        guard let op = phone.issue(.restChanged(rest), operationID: UUID().uuidString, now: Date()) else { return }
+        receive(.operations([op]))
     }
 
     /// Five seconds after detection, the phone logs the proposed set (6 reps)
@@ -264,7 +289,9 @@ final class WatchSessionModel: ObservableObject {
             healthSetting = SyncHealthSetting(enabled: plan.settings.healthKitEnabled, receivedAt: Date())
         case .operations(let ops):
             guard var endpoint = endpoint ?? joiningEndpoint(for: ops) else { return }
+            let previousRest = endpoint.replica?.rest.stamp
             for op in ops { endpoint.receive(op) }
+            if endpoint.replica?.rest.stamp != previousRest { autoLoggedSetID = nil }
             self.endpoint = endpoint
             if let replica = endpoint.replica { send(.ack(replica.acknowledgement(for: .phone))) }
         case .ack(let ack):
@@ -333,12 +360,12 @@ final class WatchSessionModel: ObservableObject {
             // later log the same physical set onto the next planned one, and a
             // pending proposal for it must not log it a second time.
             detector?.reset()
-            autoLoggedReps = nil
             proposal = nil
         }
         issue(.setPerformed(setID: set.id, patch: SyncSetPatch(
             status: .completed, reps: reps, weightLb: weightLb,
             durationSeconds: durationSeconds ?? set.durationSeconds, performedAs: exercise.catalog.exerciseID)))
+        autoLoggedSetID = nil
         lastLoggedSetID = set.id
         motion.note(.setCompleted, setID: set.id, exerciseID: exercise.catalog.exerciseID,
                     exerciseName: exercise.catalog.name, reps: reps, weightLb: weightLb, isWarmup: set.isWarmup)
@@ -347,6 +374,7 @@ final class WatchSessionModel: ObservableObject {
             motion.note(.restStarted)
             let seconds = Double(settings?.restSeconds(forRole: exercise.programRole) ?? 120)
             issue(.restChanged(RestClock.start(total: seconds, now: Date().timeIntervalSince1970)))
+            if detected { autoLoggedSetID = set.id }
         }
         if exercise.id == focusExerciseID, !(currentExercise?.sets.contains { $0.status == .planned } ?? false) {
             focusExerciseID = nil
@@ -403,7 +431,6 @@ final class WatchSessionModel: ObservableObject {
         } else {
             complete(set, reps: found.reps, weightLb: load(for: set), detected: true)
             motion.note(.autoLogged, setID: set.id, exerciseID: currentExercise?.catalog.exerciseID, reps: found.reps)
-            autoLoggedReps = found.reps
         }
     }
 
@@ -440,7 +467,7 @@ final class WatchSessionModel: ObservableObject {
 
     /// Undo a logged set back to planned (the rest screen's Edit).
     func reopen(_ setID: String) {
-        autoLoggedReps = nil
+        autoLoggedSetID = nil
         issue(.setPerformed(setID: setID, patch: SyncSetPatch(status: .planned)))
         motion.note(.setEdited, setID: setID)
         if lastLoggedSetID == setID { lastLoggedSetID = nil }
@@ -452,6 +479,7 @@ final class WatchSessionModel: ObservableObject {
     }
 
     func endRest() {
+        autoLoggedSetID = nil
         issue(.restChanged(nil))
         motion.note(.restEnded)
     }
@@ -498,6 +526,7 @@ final class WatchSessionModel: ObservableObject {
         guard let endpoint, endpoint.replica?.view().ended != nil, endpoint.outbox.isEmpty else { return }
         self.endpoint = nil
         sessionStartedAt = nil
+        autoLoggedSetID = nil
         lastLoggedSetID = nil
     }
 

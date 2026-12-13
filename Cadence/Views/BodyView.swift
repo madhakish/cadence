@@ -7,6 +7,7 @@ import CadenceCore
 /// and what Apple Health has to say about either.
 struct BodyView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(sort: \BodyweightEntry.date) private var bodyweight: [BodyweightEntry]
     @Query private var settingsList: [AppSettings]
     @Query private var checkIns: [CheckIn]
@@ -86,16 +87,23 @@ struct BodyView: View {
                         .frame(height: 200)
                     }
                     if let latest = bodyweight.last {
-                        HStack {
+                        let layout = dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                        layout {
                             Text(unitDisplay.format(lb: latest.weightLb))
-                                .font(.title2.bold())
+                                .font(.figure(.title2))
                             if let bf = latest.bodyFatPercent {
-                                Text("\(Weight.trim(bf))% bf").foregroundStyle(.secondary)
+                                Text("\(Weight.trim(bf))% bf")
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityLabel("\(Weight.trim(bf)) percent body fat")
                             }
-                            Spacer()
+                            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                             Text(latest.date.formatted(date: .abbreviated, time: .omitted))
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("latest-bodyweight")
                     }
                     Button {
                         showWeightEntry = true
@@ -112,7 +120,7 @@ struct BodyView: View {
             .plateCalculatorClearance()
             .sheet(isPresented: $showWeightEntry) {
                 BodyweightEntrySheet()
-                    .presentationDetents([.medium])
+                    .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             }
             .task(id: healthReadEnabled) { await refreshHealth() }
         }

@@ -280,6 +280,10 @@ assert_job_contains capture "runs-on: macos-latest"
 assert_job_contains capture 'bash .github/visual-proof/boot-simulator.sh "$device_id"'
 assert_job_contains edge-widths 'bash .github/visual-proof/boot-simulator.sh "$device_id"'
 assert_job_contains baseline 'bash proof-source/.github/visual-proof/boot-simulator.sh "$device_id"'
+assert_job_contains watch-capture "runs-on: macos-latest"
+assert_job_contains watch-capture 'bash .github/visual-proof/boot-simulator.sh "$device_id"'
+assert_job_contains watch-capture 'TEST_RUNNER_CADENCE_WATCH_SCREENSHOTS: "1"'
+assert_job_not_contains watch-capture "simctl bootstatus"
 assert_job_not_contains capture "simctl bootstatus"
 assert_job_not_contains edge-widths "simctl bootstatus"
 assert_job_not_contains baseline "simctl bootstatus"
