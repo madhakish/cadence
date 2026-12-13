@@ -50,7 +50,8 @@ jobs:
     name: Capture iPhone surfaces
     needs: gate
     runs-on: macos-latest
-    timeout-minutes: 45
+    # Keep time for the full native suite, the web matrix, and result exports.
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,8 +74,10 @@ jobs:
           -scheme CadenceVisualProof
           -configuration Debug
           -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.device-id }}'
+          -parallel-testing-enabled NO
           -derivedDataPath build/visual-proof
           -resultBundlePath build/VisualProof.xcresult
+          -only-testing:CadenceVisualProofUITests/RenderLabUITests/testRenderLab
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test01HomeAndAdHocWork
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test02CurrentSessionAndExactPlateStack
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test03ExercisePaneAndPreservedAnatomy
@@ -107,6 +110,17 @@ jobs:
           npm ci --prefix web
           (cd web && npx --no-install playwright install chromium)
           node web/tools/capture-design-pass.mjs dist/visual-proof/native-fixture.json dist/visual-proof/web '${{ needs.gate.outputs.sha }}'
+      - name: Export native studio renders
+        if: always() && steps.simulator.outputs.device-id != ''
+        run: |
+          app_data="$(xcrun simctl get_app_container '${{ steps.simulator.outputs.device-id }}' com.madhakish.Cadence data)"
+          mkdir -p dist/visual-proof
+          cp -R "$app_data/tmp/render-lab" dist/visual-proof/studio-renders
+          for image in 01-row-squat115-custom 03-hero-225-lbColourBumpers 08-blowup-mixed-lbColourBumpers; do
+            test -s "dist/visual-proof/studio-renders/$image.png"
+          done
+      - name: Compare the captured blue bumpers to the Astra reference
+        run: node web/tools/check-native-bumper-capture.mjs dist/visual-proof/studio-renders
       - name: Export screenshot attachments
         if: always()
         run: |
@@ -131,7 +145,9 @@ jobs:
     name: Capture native ${{ matrix.width }} pt
     needs: gate
     runs-on: macos-latest
-    timeout-minutes: 30
+    # Boot, build, and the eight UI tests can exceed 30 minutes on a
+    # hosted runner. The result bundle must finish before screenshot export.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -165,6 +181,9 @@ jobs:
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test18DP1CalculatorStates
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test20EquipmentContextAndEmptyStates
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test21EditProgramRowOpensEditor
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test24TodayTabReturnsToLiveWorkout
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test25TabBarAtAccessibilityTextSize
+          -only-testing:CadenceVisualProofUITests/PlateFaceProofTests/testCustomPlatesKeepBothUnitsAtAccessibilitySizes
       - name: Export edge screenshot attachments
         if: always()
         run: |

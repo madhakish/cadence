@@ -36,6 +36,8 @@ struct ActiveSessionView: View {
     @State private var stamp: LoggedStamp?
     /// The hold whose timer is open from the bottom bar's Start hold.
     @State private var holdSet: SetEntry?
+    /// The inspector stays open independently of the List row that opened it.
+    @State private var expandedLoadout: ExpandedLoadout?
 
     private var currentOrFirst: SessionExercise? {
         currentEntry
@@ -251,6 +253,30 @@ struct ActiveSessionView: View {
             HoldTimerSheet(set: set, exerciseName: set.sessionExercise?.exercise?.name ?? "Hold") { previous, status in
                 if let entry = set.sessionExercise {
                     followVerdict(on: set, in: entry, previous: previous, status: status)
+                }
+            }
+        }
+        .sheet(item: $expandedLoadout) { detail in
+            NavigationStack {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        BarbellInspectionView(solution: detail.solution, plateStyle: detail.style, plateTheme: detail.theme)
+                        LoadoutSummaryView(
+                            requestedLb: detail.requestedLb,
+                            loadout: detail.solution.loadout,
+                            plateStyle: detail.style,
+                            plateTheme: detail.theme
+                        )
+                        .padding(.horizontal)
+                    }
+                    .padding(.vertical)
+                }
+                .navigationTitle(detail.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { expandedLoadout = nil }
+                    }
                 }
             }
         }
@@ -570,6 +596,7 @@ struct ActiveSessionView: View {
             allExercises: allExercises.filter { sessionProgram?.equipmentPolicy.allows(exerciseType: $0.typeRaw) ?? true },
             lastTime: recallLine(for: entry, in: recall),
             adHocExposure: mostRecentTopExposure(for: entry),
+            onInspectLoadout: { expandedLoadout = $0 },
             onDropLoad: { autoregEntry = entry },
             onWork: { currentEntry = $0; pushActivityContext() },
             onResolve: { focusAfterResolving($0); pushActivityContext() },
@@ -877,6 +904,7 @@ private struct SummaryBox: Identifiable {
 /// here prevents the sheet from re-solving against a gym edited underneath it.
 private struct ExpandedLoadout: Identifiable {
     let id = UUID()
+    let title: String
     let solution: PlateSolution
     let requestedLb: Double?
     let style: PlateVisualStyle
@@ -890,7 +918,6 @@ private struct ExerciseSection: View {
     @Environment(RestTimer.self) private var restTimer
 
     @Bindable var entry: SessionExercise
-    @State private var expandedLoadout: ExpandedLoadout?
     /// Only the actively worked exercise gets the full between-sets cockpit.
     /// Remaining exercises stay in authored order underneath it.
     let emphasized: Bool
@@ -914,6 +941,7 @@ private struct ExerciseSection: View {
     /// when `usesAdHocFirstSetFallback` confirms the entry is truly unplanned
     /// and off-program.
     let adHocExposure: RecentTopExposure?
+    let onInspectLoadout: (ExpandedLoadout) -> Void
     let onDropLoad: () -> Void
     /// Marks this exercise as the one being actively worked (drives the bottom bar).
     let onWork: (SessionExercise) -> Void
@@ -1212,7 +1240,7 @@ private struct ExerciseSection: View {
                 // Loadout visualization — plates for barbell lifts, the rack
                 // number for dumbbell lifts. The loadout is the set's own
                 // value, never a re-solve. Mirrors web.
-                if entry.exercise?.type == .barbell && current.weightLb > 0 {
+                if entry.exercise?.type == .barbell, current.loadBasis == .totalBar, current.weightLb > 0 {
                     let set = current
                     let exactSolution = solvedPlateSolution(for: set)
                     let style: PlateVisualStyle = entry.exercise?.movementGroup == "olympic" ? .bumper : .steel
@@ -1223,12 +1251,13 @@ private struct ExerciseSection: View {
                         plateStyle: style,
                         plateTheme: theme,
                         onExpand: {
-                            expandedLoadout = ExpandedLoadout(
+                            onInspectLoadout(ExpandedLoadout(
+                                title: entry.exercise?.name ?? "Loaded bar",
                                 solution: exactSolution,
                                 requestedLb: set.targetWeightLb ?? entry.targetWeightLb,
                                 style: style,
                                 theme: theme
-                            )
+                            ))
                         }
                     )
                     LoadoutSummaryView(
@@ -1237,7 +1266,7 @@ private struct ExerciseSection: View {
                         plateStyle: style,
                         plateTheme: theme
                     )
-                } else if entry.exercise?.type == .dumbbell && current.weightLb > 0 {
+                } else if entry.exercise?.type == .dumbbell, current.loadBasis == .perImplement, current.weightLb > 0 {
                     DumbbellView(weightLb: current.weightLb, unit: current.enteredUnit)
                 }
             }
@@ -1281,7 +1310,7 @@ private struct ExerciseSection: View {
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
-                    if showLoadout, entry.exercise?.type == .barbell && set.weightLb > 0 {
+                    if showLoadout, entry.exercise?.type == .barbell, set.loadBasis == .totalBar, set.weightLb > 0 {
                         let exactSolution = solvedPlateSolution(for: set)
                         let style: PlateVisualStyle = entry.exercise?.movementGroup == "olympic" ? .bumper : .steel
                         let theme = gym?.plateTheme ?? .custom
@@ -1292,7 +1321,7 @@ private struct ExerciseSection: View {
                             presentation: .compactSide,
                             emphasis: isActive ? .current : .muted
                         )
-                    } else if showLoadout, entry.exercise?.type == .dumbbell && set.weightLb > 0 {
+                    } else if showLoadout, entry.exercise?.type == .dumbbell, set.loadBasis == .perImplement, set.weightLb > 0 {
                         DumbbellView(weightLb: set.weightLb, unit: set.enteredUnit)
                     }
                 }
@@ -1454,30 +1483,6 @@ private struct ExerciseSection: View {
                 }
                 if let site = entry.exercise?.watchSite {
                     Text("Watch: \(site.rawValue.lowercased()) — \(site.watchNote)")
-                }
-            }
-        }
-        .sheet(item: $expandedLoadout) { detail in
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        BarbellInspectionView(solution: detail.solution, plateStyle: detail.style, plateTheme: detail.theme)
-                        LoadoutSummaryView(
-                            requestedLb: detail.requestedLb,
-                            loadout: detail.solution.loadout,
-                            plateStyle: detail.style,
-                            plateTheme: detail.theme
-                        )
-                            .padding(.horizontal)
-                    }
-                    .padding(.vertical)
-                }
-                .navigationTitle(entry.exercise?.name ?? "Loaded bar")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { expandedLoadout = nil }
-                    }
                 }
             }
         }
@@ -2478,7 +2483,7 @@ private struct SetDetailSheet: View {
                             .accessibilityLabel("Increase weight")
                     }
 
-                    if isBarbell && lb > 0 {
+                    if isBarbell, set.loadBasis == .totalBar, lb > 0 {
                         BarbellView(
                             solution: authoritativePlateSolution(
                                 targetLb: lb,
@@ -2491,7 +2496,7 @@ private struct SetDetailSheet: View {
                             plateTheme: gym?.plateTheme ?? .custom
                         )
                             .frame(maxWidth: .infinity, alignment: .center)
-                    } else if exercise?.type == .dumbbell && lb > 0 {
+                    } else if exercise?.type == .dumbbell, set.loadBasis == .perImplement, lb > 0 {
                         DumbbellView(weightLb: lb, unit: unit)
                             .frame(maxWidth: .infinity, alignment: .center)
                     }
