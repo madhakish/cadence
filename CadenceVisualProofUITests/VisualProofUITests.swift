@@ -983,20 +983,24 @@ final class VisualProofUITests: XCTestCase {
         let submitSearch = app.buttons["exercise-search-done"]
         XCTAssertTrue(submitSearch.waitForExistence(timeout: 5))
         submitSearch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Submitting search must leave the results unobstructed")
         let add = app.buttons["Add Back Squat to Favorites"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        revealRootListRows([add])
+        XCTAssertTrue(add.isHittable, "The library favorite button must accept a tap")
         add.tap()
         let remove = app.buttons["Remove Back Squat from Favorites"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         XCTAssertEqual(remove.value as? String, "Favorite")
-        capture("favorites-02-library-filtered-iphone")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Starring must not open or select the lift")
+        let movement = app.buttons["exercise-movement-filter"]
+        let equipment = app.buttons["exercise-equipment-filter"]
+        revealRootListRows([movement, equipment])
+        capture("favorites-02-library-filtered-iphone")
 
-        let movement = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Movement'")).firstMatch
-        for _ in 0..<4 where !movement.isHittable { app.swipeDown() }
-        XCTAssertTrue(movement.isHittable); movement.tap()
-        app.buttons["Squat"].firstMatch.tap()
-        let equipment = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equipment'")).firstMatch
+        movement.tap()
+        let squat = app.buttons["Squat"].firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5), "Movement must open its menu")
+        squat.tap()
         equipment.tap(); app.buttons["barbell"].firstMatch.tap()
         capture("favorites-library-composed-iphone")
         equipment.tap(); app.buttons["dumbbell"].firstMatch.tap()

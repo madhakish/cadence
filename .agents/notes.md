@@ -55,3 +55,6 @@ it stops being true. Keep this file short enough to read every time.
 - The hosted workout accessibility audit can exceed XCTest's deadline in one
   combined call. Each of the six audit types gets a separate call on that
   screen, using the same issue handler and assertions.
+- After Exercise Library search, wait for keyboard dismissal and reveal the
+  star. Revealing the star can put Movement under the navigation bar at 375
+  points. Reveal both filter rows after starring before opening their menus.

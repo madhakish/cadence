@@ -331,15 +331,14 @@ into it. Guard genuinely Darwin-only tests with `#if canImport(Darwin)`.
 - Seed only generic exercises, equipment defaults, and optional program-style
   templates. No real user values or exported backups belong in fixtures.
 - Synthetic fixtures must be obviously artificial and deterministic.
-- HealthKit is optional and split into two independently granted halves:
-  writing workouts/bodyweight, and reading conditioning distance to compare
-  against a logged session. Both default off. Reading never merges — it
-  reports both numbers and the lifter adopts one explicitly
-  ([INV-HEALTH-IS-A-SECOND-OPINION]). Widening either half requires updating
-  permissions, privacy text, documentation, and tests in the same change.
-- The Health read opt-in lives in `UserDefaults`, never in SwiftData or a
-  backup: it mirrors a device-local OS grant, and restoring a backup on a new
-  phone must not imply a permission that device never gave.
+- HealthKit has three independent opt-ins, all off by default. Users can
+  write workouts, bodyweight and body fat, read Health comparisons, and read
+  measured steps for timed ruck summaries. Comparisons show both values and
+  require an explicit choice to adopt one ([INV-HEALTH-IS-A-SECOND-OPINION]).
+  Step counts stay in the summary. Any expansion requires permission, privacy
+  text, documentation and test updates in the same change.
+- Both read opt-ins live in device-local `UserDefaults`. Keep them out of
+  SwiftData and backups. A restore cannot grant access on a new phone.
 - Never log full backups, membership barcodes, body/health records, or secrets.
 - Keep GitHub Actions permissions least-privilege and pin third-party actions to
   immutable commit SHAs.
