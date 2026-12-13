@@ -1522,7 +1522,7 @@ export function exerciseDetail(e, { onClose, sessionEntry = null, sessionGym = n
                   inspectionStage = barbellStage(barbellSVG(solution, "full", style, { plateTheme }), {
                     caption: "Exact mirrored stack · counts are per side", emphasis: "expanded",
                   });
-                  screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { plateStyle: style, plateTheme }));
+                  screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { inspection: true, plateStyle: style, plateTheme }));
                   const expandedMixed = mixedEquipmentNote(solution); if (expandedMixed) screen.append(expandedMixed);
                 } });
               },

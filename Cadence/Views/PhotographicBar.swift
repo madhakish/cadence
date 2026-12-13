@@ -53,7 +53,10 @@ struct PhotographicBar {
                            y: size.height / 2 - centreY * scale, width: Self.referenceSize.width * scale, height: Self.referenceSize.height * scale)
 
         let availableHeight = max(1, size.height - Self.captionHeight(captionSize))
-        let slot = max(1, (size.width - 24) / CGFloat(max(1, near.count)))
+        // The clamp has its own space outside the last plate, even on a
+        // one-plate sleeve. Reserve it only in the inspection camera.
+        let clampSpace = layout.collar.length > 0 ? min(size.width * 0.21, availableHeight * 0.26) : 0
+        let slot = max(1, (size.width - 24 - clampSpace) / CGFloat(max(1, near.count)))
         // A cell fits both the widest physical disc and its projected sidewall.
         let maxRatio = near.map {
             (PhotoEquipment.faceAspect + PhotoEquipment.axialScale * $0.thickness / (2 * $0.radius)) * $0.radius / restingRadius
@@ -63,7 +66,7 @@ struct PhotographicBar {
         let first = near.first?.centerX ?? -740, last = near.last?.centerX ?? first
         let spacing = near.count > 1 ? slot * CGFloat(near.count - 1) / CGFloat(first - last) : explosionScale * 0.88
         explosionAxisScale = spacing
-        let anchorX = size.width / 2 - (first + last) / 2 * spacing
+        let anchorX = (size.width + clampSpace) / 2 - (first + last) / 2 * spacing
         explosionOrigin = CGPoint(x: anchorX, y: availableHeight * 0.50)
         let focusScale = max(size.width / Self.referenceSize.width, size.height / Self.referenceSize.height, diameter / 409)
         let focusWidth = Self.referenceSize.width * focusScale, focusHeight = Self.referenceSize.height * focusScale
@@ -121,6 +124,29 @@ struct PhotographicBar {
         let diameter: CGFloat
         let aspect: CGFloat
         let bounds: CGRect
+    }
+
+    /// Keep the bore on the sleeve axis as the clamp moves beyond the rim.
+    /// The fitted photograph includes the sleeve, the loose one has an open bore.
+    func inspectionCollar(_ plates: [ProjectedPlate]) -> (name: String, frame: CGRect)? {
+        guard progress > 0, layout.collar.length > 0,
+              let outer = plates.last(where: { $0.disc.side < 0 }) else { return nil }
+        let rear = pose(layout.collar.left, expandedX: expanded.collar.left)
+        let tip = pose(-layout.bar.shoulderEnd - layout.bar.sleeveLength,
+                       expandedX: -layout.bar.shoulderEnd - layout.bar.sleeveLength)
+        let fittedWidth = PhotoEquipment.lockWidthMM * rear.scale
+        let start = rear.centre.x + fittedWidth * (1 - PhotoEquipment.lockRearAnchor.x)
+        let right = start + (outer.bounds.minX - 12 - start) * progress
+        let fitted = right > tip.centre.x
+        let width = min(right - 4, fitted ? fittedWidth : 2.4 * layout.collar.radius * rear.scale * 375 / 384)
+        guard width > 0 else { return nil }
+        let height = width * (fitted ? PhotoEquipment.lockHeightMM / PhotoEquipment.lockWidthMM : 384.0 / 375)
+        let anchor = fitted ? PhotoEquipment.lockRearAnchor : CGPoint(x: 0.32, y: 0.54)
+        let boreX = right - width * (1 - anchor.x)
+        let slope = min(PhotoEquipment.axisRise, size.height * 0.17 / max(1, size.width))
+        let boreY = rear.centre.y + (rear.centre.x - boreX) * slope
+        let frame = CGRect(x: right - width, y: boreY - height * anchor.y, width: width, height: height)
+        return (fitted ? "PhotoLock" : "PhotoCollar", frame)
     }
 
     /// Also consumed by the lab's framing assertions and the inspector captions.
@@ -230,11 +256,11 @@ struct PhotographicBar {
             for item in sleeve {
                 let foot = footprint(item)
                 let gap = 1 - item.disc.radius / restingRadius
-                for lobe in lobes.prefix(2) {
+                for lobe in lobes.prefix(gap < 0.005 ? 3 : 2) {
                     shadow(context, at: CGPoint(x: foot.x + (lobe.dx - gap * 0.16) * item.diameter,
                                                y: foot.y + lobe.dy * item.diameter),
                            rx: lobe.rx * item.diameter, ry: (lobe.ry + gap * 0.09) * item.diameter,
-                           tilt: lobe.tilt, opacity: lobe.opacity * progress * (1 - 0.85 * gap))
+                           tilt: lobe.tilt, opacity: lobe.opacity * progress * (1 - 0.60 * gap))
                 }
             }
         }
@@ -382,6 +408,13 @@ struct PhotographicBar {
         shadow(context, at: floorMiddle, rx: (farAxis.centre.x - nearAxis.centre.x) / 2,
                ry: max(1.5, 15 * nearAxis.scale), tilt: -0.075, opacity: plates.isEmpty ? 0.52 : 0.16)
         drawPlateShadows(plates, in: context)
+        let clamp = inspectionCollar(plates)
+        if let frame = clamp?.frame {
+            let floor = CGPoint(x: frame.midX - frame.width * 0.15,
+                                y: frame.midY + restingRadius * explosionScale)
+            shadow(context, at: floor, rx: frame.width * 0.8, ry: frame.height * 0.22,
+                   tilt: 0.24, opacity: 0.34 * progress)
+        }
 
         // The photographed metal is continuous behind every perforated hub.
         // Repaint only the visible spans during the depth pass below. This
@@ -424,7 +457,9 @@ struct PhotographicBar {
             cursor = layer.front
         }
         drawBar(context, from: -tip, to: cursor)
-        if layout.collar.length > 0 {
+        if let clamp {
+            UIImage(named: clamp.name)?.draw(in: clamp.frame)
+        } else if layout.collar.length > 0 {
             // This is the nearest object. Its photographic aperture reveals the
             // continuous sleeve underneath while its clasp eclipses the metal.
             drawCollar(at: layout.collar.left - layout.collar.length,

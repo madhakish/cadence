@@ -278,16 +278,21 @@ struct ExerciseFavoriteButton: View {
 
 struct LibraryRow: View {
     let exercise: Exercise
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(exercise.name)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(exercise.name).font(.display(.headline))
                 Text("\(exercise.movementPattern.name) · \(exercise.typeRaw) · \(exercise.loadBasis.label)")
-                    .font(.caption)
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             if exercise.isShelved {
                 Text(Copy.shelved)
                     .font(.caption.bold())
@@ -300,5 +305,6 @@ struct LibraryRow: View {
                 Text("per side").font(.caption).foregroundStyle(.secondary)
             }
         }
+        .padding(.vertical, 4)
     }
 }

@@ -56,7 +56,7 @@ struct ProgramOverviewView: View {
                     } header: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(program.name)
+                                Text(program.name).font(.display(.title3)).foregroundStyle(.primary)
                                 Text("\(program.focus.rawValue.capitalized) · Cycle \(program.cycleNumber)")
                                     .font(.caption)
                             }
@@ -115,9 +115,9 @@ struct ProgramOverviewView: View {
     }
 
     private func dayCard(_ program: Program, _ day: ProgramDay) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(day.name).font(.headline)
+                Text(day.name).font(.display(.title2))
                 Spacer()
                 if day.order == program.nextDayIndex {
                     Text("Next").font(.caption.bold()).foregroundStyle(Theme.accent)
@@ -134,19 +134,20 @@ struct ProgramOverviewView: View {
             ForEach(day.orderedLifts) { lift in
                 let exercise = exercises.first { $0.name == lift.exerciseName }
                 let plan = plan(program, lift, exercise)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(lift.exerciseName).font(.callout.bold())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(lift.exerciseName).font(.display(.headline))
                     SlotPrescriptionBadge(
                         lift: lift, rotation: program.currentWeek,
                         movementGroup: exercise?.movementGroup, focus: program.focus
                     )
-                    Text("Base \(format(lift.baseWeightLb)) · next \(format(plan.weightLb)) · \(plan.sets)×\(plan.reps)")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                    Text("Next \(format(plan.weightLb)) · \(plan.sets) × \(plan.reps)")
+                        .font(.figure(.callout))
+                    Text("Base \(format(lift.baseWeightLb))")
+                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                 }
             }
-            HStack {
-                Text("\(day.orderedAccessories.count) accessories")
+            if !day.orderedAccessories.isEmpty {
+                Text(day.orderedAccessories.count == 1 ? "1 accessory" : "\(day.orderedAccessories.count) accessories")
                     .font(.caption).foregroundStyle(.secondary)
                 if day.orderedAccessories.contains(where: cannotProgress) {
                     Label("Needs progression", systemImage: "exclamationmark.triangle.fill")

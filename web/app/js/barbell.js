@@ -159,7 +159,8 @@ export function barbellStage(rendered, {
     track.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onExpand(); }
     });
-    footer.append(uiText("span", "sub", caption || "Tap to inspect"), button);
+    if (caption) footer.append(uiText("span", "sub", caption));
+    footer.append(button);
   } else {
     footer.append(uiText("span", "sub", caption));
   }
@@ -223,9 +224,12 @@ const summaryRow = (label, value, warning = false) => {
 // plate family so the rack is readable at a glance. `solution` is the exact
 // object handed to the renderer, so the numbers and steel can never drift
 // through a second calculation in the view. Mirrors native LoadoutSummaryView.
-export function loadoutSummary(requestedLb, solution, { compact = false, plateStyle = "steel", plateTheme = "custom" } = {}) {
+export function loadoutSummary(requestedLb, solution, {
+  compact = false, inspection = false, targetUnit = "lb", plateStyle = "steel", plateTheme = "custom",
+} = {}) {
   const difference = requestedLb == null ? null : solution.totalLb - requestedLb;
-  const sign = difference > .005 ? "+" : "";
+  const targetValue = lb => targetUnit === "kg" ? C.kgFromLb(lb) : lb;
+  const targetWeight = lb => `${C.trim(targetValue(lb), 2)} ${targetUnit}`;
   const summary = dom("div", `card load-summary${compact ? " compact" : ""}`);
   const hero = dom("div", "loadout-hero");
   const achieved = dom("div", "loadout-achieved");
@@ -243,13 +247,22 @@ export function loadoutSummary(requestedLb, solution, { compact = false, plateSt
   }
   achieved.append(weights);
   hero.append(achieved);
-  if (difference != null) {
+  if (difference != null && Math.abs(targetValue(difference)) >= .005) {
+    const sign = difference > 0 ? "+" : "";
     const delta = dom("div", `loadout-delta mono${Math.abs(difference) > .01 ? " warn" : ""}`);
-    delta.append(dom("strong", "", `${sign}${C.trim(difference, 2)} lb`), dom("span", "sub", `from ${C.trim(requestedLb)} lb`));
+    if (Math.abs(difference) > C.TOLERANCE_LB) delta.append(dom("strong", "", "Off target"));
+    delta.append(dom("strong", "", sign + targetWeight(difference)), dom("span", "sub", "from " + targetWeight(requestedLb)));
     hero.append(delta);
   }
   summary.append(hero);
   const line = dom("div", "loadout-line");
+  if (inspection) {
+    // The inspector already lists every plate in order, with counts per side.
+    line.append(dom("strong", "", C.barLabel(solution.bar)));
+    if (solution.collarLb > 0) line.append(dom("span", "sub", `2 collars · ${C.trim(solution.collarLb)} lb total`));
+    summary.append(line);
+    return summary;
+  }
   line.append(dom("span", "sub", C.barLabel(solution.bar)),
     dom("strong", "mono", solution.perSide.length ? `${C.perSideLabel(solution.perSide)} / side`
       : solution.collarLb > 0 ? "Bar + collars" : "Bar only"));
@@ -273,7 +286,7 @@ export function loadoutSummary(requestedLb, solution, { compact = false, plateSt
     cell.append(text);
     cells.append(cell);
   }
-  if (cells.childElementCount) summary.append(cells);
+  if (cells.childElementCount) summary.append(dom("div", "sub", "Both sides"), cells);
   return summary;
 }
 
@@ -282,7 +295,7 @@ export function mixedEquipmentNote(solution) {
   if (units.size < 2 && ![...units].some((plateUnit) => plateUnit !== solution.bar.unit)) return null;
   const note = dom("div", "mixed-unit-note");
   note.append(dom("strong", "", "Mixed equipment"),
-    dom("span", "sub", `${C.barLabel(solution.bar)} + ${C.perSideLabel(solution.perSide)} per side. The achieved total already includes every conversion.`));
+    dom("span", "sub", "The total includes both pound and kilogram equipment."));
   return note;
 }
 
