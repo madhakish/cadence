@@ -130,6 +130,16 @@ ok(S.plateFamily({ value: 5, unit: "kg" }, "bumper") === "bumper" && S.plateFami
   "plate family names the summary cell (mirrors PlateGeometry.family)");
 {
   const summary = B.loadoutSummary(225, fixtures.F2, { plateStyle: "steel" });
+  ok(!summary.querySelector(".loadout-delta"), "an exact load needs no zero difference");
+  const kg = B.loadoutSummary(C.lbFromKg(100), fixtures.F2, { targetUnit: "kg" });
+  ok(kg.querySelector(".loadout-delta strong")?.textContent === "Off target"
+      && kg.querySelector(".loadout-delta strong:last-of-type")?.textContent === "+2.06 kg"
+      && kg.querySelector(".loadout-delta .sub")?.textContent === "from 100 kg",
+    "225 lb against 100 kg reports the signed difference in the requested unit and warns outside tolerance");
+  const inspected = B.loadoutSummary(null, fixtures.F8, { inspection: true });
+  ok(!inspected.querySelector(".loadout-cells") && inspected.querySelector(".loadout-line")?.textContent.includes("2 collars")
+      && inspected.querySelector(".loadout-line")?.textContent.includes(" bar"),
+    "inspector keeps the bar and collars without repeating its per-side list");
   const cells = [...summary.querySelectorAll(".loadout-cell")];
   ok(cells.length === 1 && cells[0].textContent.includes("4 × 45 lb") && cells[0].textContent.includes("Steel")
       && cells[0].querySelector("svg.plate-badge"),

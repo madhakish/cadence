@@ -107,7 +107,9 @@ const mixed = barbellScene(C.enteredPlateSolution(C.BARS.bar20kg,[{plate:five,co
 assert.equal(mixed.discs[0].radius,230*.18);
 let calls=0;
 const stage = B.barbellStage(B.barbellSVG(solution,'full','bumper'), {onExpand:()=>calls++,containerWidth:390});
-assert.equal(stage.querySelector('.barbell-stage-footer .sub').textContent, 'Tap to inspect');
+assert.equal(stage.querySelector('.barbell-stage-footer').textContent, 'Larger view ↗', 'one inspection prompt');
+assert.equal(stage.querySelector('.barbell-stage-footer').childElementCount, 1);
+assert.equal(stage.querySelector('.barbell-expand').getAttribute('aria-label'), 'Inspect loaded bar and explode plates');
 assert.equal(stage.querySelector('.barbell-expand').textContent, 'Larger view ↗');
 stage.querySelector('.barbell-expand').click();
 assert.equal(calls,1);

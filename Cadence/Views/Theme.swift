@@ -183,7 +183,6 @@ enum Copy {
     static let noSwelling = "All clear."
     static let swelling = "Pause and reassess before continuing."
     static let restOver = "Rest over."
-    static let offTarget = "Closest load is off target."
     static let emptyHistory = "Nothing logged yet."
     static let emptyVolume = "No volume history"
     static let emptyRepPRs = "No rep PRs"

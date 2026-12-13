@@ -168,17 +168,6 @@ struct PlateCalculatorView: View {
                         .font(.callout.bold())
                         .foregroundStyle(Theme.warn)
                 }
-                if solution.isOffTarget {
-                    let deviation = targetUnit == .kg
-                        ? Weight.kg(fromLb: solution.deviationLb)
-                        : solution.deviationLb
-                    Label(
-                        "\(Copy.offTarget) \(deviation > 0 ? "+" : "")\(Weight.trim(deviation)) \(targetUnit.rawValue) vs target.",
-                        systemImage: "exclamationmark.triangle.fill"
-                    )
-                    .font(.callout.bold())
-                    .foregroundStyle(Theme.warn)
-                }
             } header: {
                 pinnedHeader("Load summary")
             }
@@ -260,9 +249,9 @@ struct PlateCalculatorView: View {
 
     @ViewBuilder
     private func calculatorLoad(_ solution: PlateSolution, requestedLb: Double?, unit: WeightUnit) -> some View {
-        LoadoutTotalView(requestedLb: requestedLb, loadout: solution.loadout)
+        LoadoutTotalView(requestedLb: requestedLb, loadout: solution.loadout, targetUnit: unit)
         BarbellStageView(solution: solution, unit: unit, plateStyle: plateStyle, plateTheme: plateTheme,
-                         onExpand: { showExpandedBar = true })
+                         showsLoadNotes: false, onExpand: { showExpandedBar = true })
         LoadoutContentsView(loadout: solution.loadout, plateStyle: plateStyle, plateTheme: plateTheme)
     }
 
@@ -358,7 +347,7 @@ struct PlateCalculatorView: View {
     private func mixedUnitExplanation(_ loadout: Loadout) -> String? {
         let plateUnits = Set(loadout.perSide.map { $0.plate.unit })
         guard plateUnits.count > 1 || plateUnits.contains(where: { $0 != loadout.bar.unit }) else { return nil }
-        return "Mixed equipment: \(loadout.bar.label) with \(loadout.perSideLabel) per side. The achieved total above already includes every conversion."
+        return "The total includes both pound and kilogram equipment."
     }
 
     private func setReverseCount(_ count: Int, for plate: Plate) {
@@ -390,7 +379,8 @@ struct PlateCalculatorView: View {
                     if let displayedSolution {
                         BarbellInspectionView(solution: displayedSolution, plateStyle: plateStyle, plateTheme: plateTheme)
                         .accessibilityLabel("Expanded loaded bar diagram")
-                        LoadoutSummaryView(requestedLb: requested, loadout: displayedSolution.loadout, plateStyle: plateStyle, plateTheme: plateTheme)
+                        LoadoutSummaryView(requestedLb: requested, loadout: displayedSolution.loadout, targetUnit: targetUnit,
+                                           plateStyle: plateStyle, plateTheme: plateTheme)
                             .padding(.horizontal)
 
                     }
