@@ -719,10 +719,16 @@ final class VisualProofUITests: XCTestCase {
     }
 
     private func panUntilHittable(_ target: XCUIElement) {
-        for _ in 0..<24 where !(target.exists && target.isHittable) {
+        // `for … where` filters passes; it never stops, so it re-snapshotted
+        // the hierarchy 24 times per call even once the target was reachable.
+        // At 11 exact-entry fields a run, one bad snapshot ("Activation point
+        // invalid") failed a field that had been hittable for 3 s (#418).
+        var pans = 0
+        while pans < 24 && !(target.exists && target.isHittable) {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
             start.press(forDuration: 0.01, thenDragTo: end)
+            pans += 1
         }
         XCTAssertTrue(target.isHittable, "\(target) scrolled into reach")
     }
