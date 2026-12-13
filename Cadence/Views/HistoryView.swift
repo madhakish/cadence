@@ -43,7 +43,6 @@ struct HistoryView: View {
                 Group {
                     if dynamicTypeSize.isAccessibilitySize {
                         viewPicker.pickerStyle(.menu)
-                            .accessibilityIdentifier("history-view-picker")
                     } else {
                         viewPicker.pickerStyle(.segmented)
                     }

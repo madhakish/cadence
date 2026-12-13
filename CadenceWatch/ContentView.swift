@@ -266,8 +266,6 @@ struct SetView: View {
                         .accessibilityIdentifier("done")
                 }
             }
-            // The page's bottom inset is height the load figure needs on 42 mm.
-            .ignoresSafeArea(.container, edges: .bottom)
             .focusable()
             .digitalCrownRotation($reps, from: 0, through: 50, by: 1, sensitivity: .low,
                                   isContinuous: false, isHapticFeedbackEnabled: true)
@@ -333,18 +331,24 @@ struct LoadAdjuster: View {
     }
 }
 
-/// The first screen is the clock and the two things you do to it. Everything
-/// else (a detected set, effort tags, the next set) waits below the fold, with
-/// its top edge peeking so it's clear there is more.
+/// Detection starts rest before the lifter sees the confirmation controls.
+/// Show whether the reps have been logged alongside the countdown.
 struct RestView: View {
     @EnvironmentObject private var model: WatchSessionModel
+
+    private var restTitle: String {
+        if let proposal = model.proposal { return "Rest · \(proposal.reps) detected" }
+        if let reps = model.autoLoggedReps { return "Rest · \(reps) logged" }
+        return "Rest"
+    }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
                 VStack(spacing: 6) {
                     HStack {
-                        Text("Rest").caption().accessibilityIdentifier("restTitle")
+                        Text(restTitle).caption().minimumScaleFactor(0.8)
+                            .accessibilityIdentifier("restTitle")
                         Spacer()
                         HeartRateBadge()
                     }
@@ -394,6 +398,8 @@ struct RestView: View {
                 }
             }
         }
+        // Keep the scrolling effort buttons out of the system clock.
+        .clipped()
     }
 }
 
@@ -600,7 +606,7 @@ struct ProposalCard: View {
                 .accessibilityIdentifier("skipSet")
                 .font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Forge.steel)
         }
-        .ignoresSafeArea(.container, edges: .bottom)  // as on the set screen
+        .ignoresSafeArea(.container, edges: .bottom)
         .focusable()
         .digitalCrownRotation(Binding(get: { Double(reps) }, set: { model.adjustProposal(reps: Int($0)) }),
                               from: 0, through: 50, by: 1, sensitivity: .low,

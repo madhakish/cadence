@@ -497,7 +497,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         XCTAssertTrue(done.isHittable)
         done.tap()
-        XCTAssertTrue(element("set-logged-stamp").waitForExistence(timeout: 2))
+        assertReceiptVisible()
         capture("after-22-session-logged-accessibility-iphone")
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertEqual(done.label, "Done, working set 3 of 3")
@@ -845,7 +845,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         done.tap()
         // The receipt takes Done's slot briefly; the screenshot shows it.
-        XCTAssertTrue(element("set-logged-stamp").waitForExistence(timeout: 2))
+        assertReceiptVisible()
         capture("after-13-session-after-set-iphone")
         XCTAssertTrue(app.staticTexts["SET 3 OF 3"].waitForExistence(timeout: 3))
         XCTAssertTrue(element("set-logged-stamp").waitForNonExistence(timeout: 5), "the receipt lapses on its own")
@@ -1431,6 +1431,10 @@ final class VisualProofUITests: XCTestCase {
         let today = app.tabBars.buttons["Today"]
         XCTAssertTrue(today.waitForExistence(timeout: 5))
         capture("after-25-tab-bar-accessibility-iphone")
+        let resume = app.buttons["resume-session"]
+        assertOnFirstScreen(resume)
+        XCTAssertLessThanOrEqual(resume.frame.maxY, rootListViewport.maxY,
+                                 "Resume must fit above the calculator band before scrolling")
         XCTAssertGreaterThanOrEqual(today.frame.height, 44)
         XCTAssertGreaterThanOrEqual(today.frame.width, 44)
         XCTAssertFalse(today.frame.intersects(app.buttons["Plate calculator"].frame),
@@ -1460,13 +1464,22 @@ final class VisualProofUITests: XCTestCase {
         cancel.tap()
 
         app.tabBars.buttons["History"].tap()
-        assertOnFirstScreen(element("history-view-picker"))
+        // The picker and list inherit history-screen. Check the button's
+        // spoken label, including the selected mode.
+        assertOnFirstScreen(app.buttons["View, Rotations"])
         assertPlateButtonClearsTabs()
         capture("after-26-history-accessibility-iphone")
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 5))
         assertPlateButtonClearsTabs()
         capture("after-26-settings-accessibility-iphone")
+    }
+
+    private func assertReceiptVisible(file: StaticString = #filePath, line: UInt = #line) {
+        // The receipt lasts 2.4 s from the tap. Check immediately on return
+        // from tap() before XCTest adds a second for its first scheduled probe.
+        let receipt = element("set-logged-stamp")
+        XCTAssertTrue(receipt.exists || receipt.waitForExistence(timeout: 2), file: file, line: line)
     }
 
     private func assertPlateButtonClearsTabs() {

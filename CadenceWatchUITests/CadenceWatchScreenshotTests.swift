@@ -118,6 +118,7 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         let app = launch(["--watch-fixture", "--watch-fixture-motion", "--watch-confirm-detected"])
         app.buttons["start"].tap()
         XCTAssertTrue(app.buttons["confirmDetected"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["restTitle"].label.contains("5 detected"))
         shoot("06-rest-proposal")
         app.buttons["skipRest"].tap()
         XCTAssertTrue(app.buttons["skipSet"].waitForExistence(timeout: 5))
@@ -130,6 +131,7 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         let app = launch(["--watch-fixture", "--watch-fixture-motion"])
         app.buttons["start"].tap()
         XCTAssertTrue(app.buttons["autoLogged"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["restTitle"].label.contains("5 logged"))
         shoot("08-rest-auto-logged")
     }
 }
