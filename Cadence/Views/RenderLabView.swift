@@ -25,6 +25,12 @@ enum RenderLab {
         Loadout(bar: .bar45lb, perSide: [PlateCount(plate: Plate(value: 45, unit: .lb), count: 5)], collarLb: 0)
     }
 
+    static let collaredMixed = Loadout(bar: .bar15kg, perSide: [
+        PlateCount(plate: Plate(value: 20, unit: .kg), count: 1),
+        PlateCount(plate: Plate(value: 1.125, unit: .kg), count: 1),
+        PlateCount(plate: Plate(value: 1.125, unit: .lb), count: 1),
+    ], collarLb: 2, preservesOrder: true)
+
     static var matrix: [Item] {
         func lb(_ v: Double) -> Plate { Plate(value: v, unit: .lb) }
         func kg(_ v: Double) -> Plate { Plate(value: v, unit: .kg) }
@@ -73,11 +79,32 @@ enum RenderLab {
             item("20-hero-long-stack", framingLoadout, .lbColourBumpers, .hero),
             item("21-hero-135-lbColourBumpers", load(.bar45lb, [lb(45)]), .lbColourBumpers, .hero),
             item("22-hero-136-lightweight-collars", load(.bar45lb, [lb(45)], collar: 1), .lbColourBumpers, .hero),
+            item("23-blowup-collared-mixed", collaredMixed, .custom, .blowup, style: .bumper),
         ]
     }
 }
 
 extension RenderLab {
+    static func checkCollarClearance() -> [String] {
+        var failures: [String] = []
+        let single = Loadout(bar: .bar45lb, perSide: [PlateCount(plate: Plate(value: 45, unit: .lb), count: 1)], collarLb: 1)
+        for load in [single, collaredMixed] {
+            for width: CGFloat in [343, 390, 398, 780] {
+                let size = CGSize(width: width, height: width == 780 ? 600 : 300)
+                let scene = PhotographicBar(loadout: load, style: .bumper, theme: .custom,
+                                            size: size, shot: .blowup, progress: 1, captionSize: width == 780 ? 28 : 14)
+                let plates = scene.projectedPlates
+                guard let clamp = scene.inspectionCollar(plates), let outer = plates.last(where: { $0.disc.side < 0 }),
+                      CGRect(origin: .zero, size: size).contains(clamp.frame),
+                      clamp.frame.width >= 16, outer.bounds.minX - clamp.frame.maxX >= 10 else {
+                    failures.append("\(width) pt, \(load.perSideLabel): collar missing, clipped or touching the outer plate")
+                    continue
+                }
+            }
+        }
+        return failures
+    }
+
     /// A flat face can still produce a valid PNG. Probe the exposed middle
     /// of the actual photographed tread on both the near and far plate.
     static func checkReferencePlate() -> [String] {
@@ -188,6 +215,7 @@ struct RenderLabView: View {
             if UIImage(named: name)?.cgImage == nil { failed.append("missing " + name) }
         }
         failed.append(contentsOf: RenderLab.checkReferencePlate())
+        failed.append(contentsOf: RenderLab.checkCollarClearance())
         if let diag = UIImage(named: PhotoEquipment.stage(.custom)) {
             timings += "environment \(Int(diag.size.width))x\(Int(diag.size.height))\n"
             try? diag.pngData()?.write(to: dir.appendingPathComponent("00-diag-environment.png"))
