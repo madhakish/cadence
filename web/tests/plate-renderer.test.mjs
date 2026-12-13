@@ -132,6 +132,10 @@ ok(S.plateFamily({ value: 5, unit: "kg" }, "bumper") === "bumper" && S.plateFami
   const summary = B.loadoutSummary(225, fixtures.F2, { plateStyle: "steel" });
   ok(!summary.querySelector(".loadout-delta"), "an exact load needs no zero difference");
   const kg = B.loadoutSummary(C.lbFromKg(100), fixtures.F2, { targetUnit: "kg" });
+  const total = kg.querySelector(".dual-weight");
+  ok(total?.getAttribute("aria-label") === "Achieved total, bar included, 225 lb / 102.1 kg"
+      && [...total.querySelectorAll(".weight-measure")].map(measure => measure.textContent).join("/") === "225lb/102.1kg",
+    "the displayed and spoken total stay pounds first when the requested unit is kilograms");
   ok(kg.querySelector(".loadout-delta strong")?.textContent === "Off target"
       && kg.querySelector(".loadout-delta strong:last-of-type")?.textContent === "+2.06 kg"
       && kg.querySelector(".loadout-delta .sub")?.textContent === "from 100 kg",
