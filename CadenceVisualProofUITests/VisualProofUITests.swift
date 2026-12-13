@@ -1547,6 +1547,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
         let survived = countdown.waitForExistence(timeout: 5)
         capture("after-27-rest-after-theme-change-iphone")
+        // [INV-THEME-CHANGE-KEEPS-TIMERS]
         XCTAssertTrue(survived, "the rest countdown survives a theme change (idle Rest button shown: \(idleRest.exists))")
         let resumed = try XCTUnwrap(restSeconds(countdown))
         XCTAssertLessThan(resumed, started, "the same rest kept running; it did not restart")
