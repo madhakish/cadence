@@ -189,6 +189,10 @@ final class VisualProofUITests: XCTestCase {
             }
             let collars = artwork.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Collars, 2 lb")).firstMatch
             XCTAssertTrue(collars.exists)
+            let totals = app.scrollViews.containing(.button, identifier: "barbell-explode-toggle").firstMatch
+                .descendants(matching: .any).matching(identifier: "loadout-achieved-total")
+            XCTAssertEqual(totals.count, 1, "One achieved total in either pose")
+            XCTAssertTrue(app.staticTexts["Both sides"].firstMatch.exists, "The inventory names the count basis")
             capture("workout-custom-stack-\(state.lowercased())-iphone")
             if state == "Assembled" {
                 let inspector = app.scrollViews.containing(.button, identifier: "barbell-explode-toggle").firstMatch
@@ -260,6 +264,9 @@ final class VisualProofUITests: XCTestCase {
         let achieved = element("loadout-achieved-total")
         XCTAssertTrue(achieved.isHittable,
                       "The achieved load must be readable before scrolling past the equipment stage")
+        XCTAssertTrue(achieved.label.contains("from 139 lb, minus"), achieved.label)
+        XCTAssertFalse(app.staticTexts["Tap to inspect"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Difference:")).firstMatch.exists)
         capture("after-07-plate-calculator-iphone")
 
         let inspect = element("expand-loaded-bar")
@@ -510,7 +517,18 @@ final class VisualProofUITests: XCTestCase {
             app.buttons["resume-session"].tap()
             XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
             let working = element("active-set-group")
-            for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+            if suffix.isEmpty {
+                // A fling can scroll the first warmup out of the lazy List
+                // before the working group stops under the pinned header.
+                let window = app.windows.firstMatch.frame
+                let top = app.navigationBars["Lower Forge"].frame.maxY + 80
+                let viewport = CGRect(x: window.minX, y: top, width: window.width,
+                                      height: element("session-bottom-bar").frame.minY - top)
+                let warmups = (1...2).map { app.buttons["Warmup \($0) of 2, done"].firstMatch }
+                revealRootListRows(warmups + [working], viewport: viewport)
+            } else {
+                for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+            }
             capture("after-23-set-plan-expanded\(suffix)-iphone")
             if !suffix.isEmpty { continue }
 
@@ -1056,14 +1074,16 @@ final class VisualProofUITests: XCTestCase {
         let remove = app.buttons["Remove Back Squat from Favorites"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         XCTAssertEqual(remove.value as? String, "Favorite")
-        capture("favorites-02-library-filtered-iphone")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Starring must not open or select the lift")
+        let movement = app.buttons["exercise-movement-filter"]
+        let equipment = app.buttons["exercise-equipment-filter"]
+        revealRootListRows([movement, equipment])
+        capture("favorites-02-library-filtered-iphone")
 
-        let movement = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Movement'")).firstMatch
-        for _ in 0..<4 where !movement.isHittable { app.swipeDown() }
-        XCTAssertTrue(movement.isHittable); movement.tap()
-        app.buttons["Squat"].firstMatch.tap()
-        let equipment = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equipment'")).firstMatch
+        movement.tap()
+        let squat = app.buttons["Squat"].firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5), "Movement must open its menu")
+        squat.tap()
         equipment.tap(); app.buttons["barbell"].firstMatch.tap()
         capture("favorites-library-composed-iphone")
         equipment.tap(); app.buttons["dumbbell"].firstMatch.tap()
@@ -1426,7 +1446,7 @@ final class VisualProofUITests: XCTestCase {
 
         app.buttons["resume-session"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
-        let start = app.buttons["Start workout"].firstMatch
+        let start = app.buttons["Start workout clock"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         start.tap()
         capture("after-24-live-session-iphone")

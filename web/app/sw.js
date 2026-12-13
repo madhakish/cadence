@@ -31,6 +31,7 @@ const ASSETS = [
   "assets/photo/AstraPhotoStageWhiteOak.jpg",
   "assets/photo/AstraPhotoStageMaple.jpg",
   "assets/photo/PhotoFaceRubber.png",
+  "assets/photo/AstraBumperDetail.png",
   "assets/photo/PhotoFaceBlackRubber.png",
   "assets/photo/PhotoFaceCoated.png",
   "assets/photo/PhotoFaceGloss.png",

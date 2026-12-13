@@ -471,7 +471,7 @@ export async function openSession(id) {
     const subBtn = ui.h("button", { class: "btn sm", style: { display: "none" }, text: "−1:00", onClick: () => { rest.add(-60); paintBar(); } });
     const addBtn = ui.h("button", { class: "btn sm", style: { display: "none" }, text: "+1:00", onClick: () => { rest.add(60); paintBar(); } });
     const skipBtn = ui.h("button", { class: "btn sm ghost", style: { display: "none" }, text: "Skip", onClick: () => { rest.stop(); paintBar(); } });
-    const startBtn = ui.h("button", { class: "btn sm primary", text: "Start workout",
+    const startBtn = ui.h("button", { class: "btn sm primary", text: "Start clock",
       "aria-label": "Start the workout clock for this session", onClick: () => startWorkout() });
     // The undo for starting by accident: back to not started, plan and any
     // logged work intact.
@@ -909,7 +909,7 @@ export async function openSession(id) {
             ui.pushScreen({ title: `${se.exerciseName} · loaded bar`, onClose: () => inspectionStage?.dispose?.(), build: (screen) => {
               const expanded = barbellSVG(solution, "full", plateStyle, { plateTheme });
               inspectionStage = barbellStage(expanded, { caption: "Exact mirrored stack · counts are per side", emphasis: "expanded" });
-              screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { plateStyle, plateTheme }));
+              screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { inspection: true, plateStyle, plateTheme }));
               const mixed = mixedEquipmentNote(solution); if (mixed) screen.append(mixed);
             } });
           },

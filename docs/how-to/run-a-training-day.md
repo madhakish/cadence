@@ -77,8 +77,9 @@ lifts appear under "Next up" with their own suggestions.
   Button or Control Center can start/skip rest.
 - **Opening a session is not starting it.** The logger opens showing
   **not started** so you can read the plan, check loadouts, or reopen a
-  session without logging time you didn't train. **Start workout** — in
-  the bottom bar or the session menu — begins the clock. Logging sets does
+  session without logging time you didn't train. **Start clock** in the
+  bottom bar begins timing. On iOS the session menu also offers
+  **Start workout clock**. Logging sets does
   not need it. If you start one
   by accident, **Reset to not started** puts it back; the plan and any
   logged sets are untouched. A session that was never started banks

@@ -250,10 +250,11 @@ struct HistoryView: View {
                 // year into the key formats it with grouping ("2,026").
                 let yearTitle = "Ad-hoc work · \(Calendar.current.component(.year, from: .now))"
                 Section(yearTitle) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 20) { activityYearStats }
-                        VStack(alignment: .leading, spacing: 10) { activityYearStats }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 12, alignment: .topLeading)],
+                              alignment: .leading, spacing: 12) {
+                        activityYearStats
                     }
+                    .padding(.vertical, 6)
                     Text("Off-program physical work. Reported separately from lifting volume and training cycles.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -332,9 +333,11 @@ struct HistoryView: View {
         }
     }
 
+    @ScaledMetric(relativeTo: .headline) private var statWidth: CGFloat = 94
+
     @ViewBuilder
     private var activityYearStats: some View {
-        activityStat("\(currentYearActivities.count)", label: "sessions")
+        activityStat("\(currentYearActivities.count)", label: currentYearActivities.count == 1 ? "session" : "sessions")
         let seconds = currentYearActivities.reduce(0) { $0 + activityDurationSeconds($1) }
         activityStat(durationLabel(seconds), label: "logged time")
         let cords = currentYearActivities.compactMap { $0.activityDetail?.cordVolume }.reduce(0, +)
@@ -353,11 +356,12 @@ struct HistoryView: View {
     }
 
     private func activityStat(_ value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value).font(.headline.monospacedDigit())
+        VStack(alignment: .leading, spacing: 4) {
+            Text(value).font(.figure(.title3))
             Text(label).font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private func activitySet(_ session: WorkoutSession) -> SetEntry? {
@@ -1821,9 +1825,10 @@ struct ProgressionChartsView: View {
             plotCaption(chartCaption)
             if let detail = selectedPointDetail {
                 Text(detail)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal)
+                    .font(.callout.weight(.semibold).monospacedDigit())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.cornerRadius))
                     .accessibilityLabel(detail)
             }
             if let trend {

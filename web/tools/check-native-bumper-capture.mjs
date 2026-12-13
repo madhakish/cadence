@@ -81,4 +81,35 @@ for (const [name, patches, limit] of [
   console.log(`${name} shadow: mean Astra luminance error ${meanError.toFixed(1)} / 255 (limit ${limit})`);
   if (meanError > limit) errors.push(`${name} floor shadow no longer matches the Astra light`);
 }
+// Judge highlights and material contrast after the 3x image is reduced to
+// its display size. A solid blue disc can pass every silhouette check.
+const phone = rgb => sharp(rgb, { raw: { width, height, channels: 3 } })
+  .resize(390, 219, { fit: "fill" }).raw().toBuffer();
+function exposure(rgb, [left, top, right, bottom]) {
+  const light = [];
+  for (let y = top; y < bottom; y++) {
+    for (let x = left; x < right; x++) {
+      const i = 3 * (y * 390 + x);
+      light.push(.2126 * rgb[i] + .7152 * rgb[i + 1] + .0722 * rgb[i + 2]);
+    }
+  }
+  light.sort((a, b) => a - b);
+  const percentile = p => light[Math.floor(p * light.length)];
+  return { middle: percentile(.50), contrast: percentile(.95) - percentile(.05) };
+}
+const [astra, one, two, locks] = await Promise.all([referencePixels, singlePixels, doublePixels, collaredPixels].map(phone));
+for (const [material, area] of Object.entries({
+  sleeve: [26, 101, 56, 120], shaft: [138, 84, 256, 105],
+  tread: [114, 76, 118, 127], oak: [215, 167, 278, 189],
+})) {
+  const target = exposure(astra, area);
+  for (const [load, frame] of [["135 lb", one], ["225 lb", two], ["136 lb with collars", locks]]) {
+    const actual = exposure(frame, area);
+    const ratio = actual.contrast / target.contrast;
+    console.log(`${load} ${material}: median ${actual.middle.toFixed(1)}, contrast ${ratio.toFixed(2)}x Astra`);
+    if (Math.abs(actual.middle - target.middle) > 26 || ratio < .60 || ratio > 1.55) {
+      errors.push(`${load} ${material} lost the Astra exposure at 390 pt`);
+    }
+  }
+}
 assert.equal(errors.length, 0, errors.join("\n"));

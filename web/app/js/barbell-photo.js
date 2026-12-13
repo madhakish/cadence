@@ -67,7 +67,7 @@ function photoScene(solution, style, theme, explode) {
     // An exploded diagram is an inspection of the near sleeve. Move each
     // piece along the same axis without changing its diameter or thickness.
     height = 630;
-    let cursor = 100 + collar.length;
+    let cursor = collar.length ? 100 + 2.4 * collar.radius : 100;
     for (const disc of [...near].reverse()) {
       const half = Math.max(64, disc.radius * FACE_RATIO + disc.thickness * .42);
       centers.set(disc.index, cursor + half);
@@ -98,7 +98,15 @@ function photoScene(solution, style, theme, explode) {
   // Long hand-entered stacks remain complete in their assembled overview.
   const reach = Math.max(...discs.flatMap(d => [WIDTH / 2 - d.x + d.rx + 28, d.x + d.rx - WIDTH / 2 + 28]), WIDTH / 2);
   const fit = exploded ? 1 : Math.min(1, WIDTH / (2 * reach + (reach > WIDTH / 2 ? collar.length * 2 : 0)));
-  return { bar, collar, discs, point, width, height, fit, support, exploded, slope };
+  let looseCollar = null;
+  if (exploded && collar.length) {
+    const outer = discs.at(-1);
+    const h = collar.radius * 2.4, w = h * 375 / 384;
+    const x = outer.x - outer.rx - 24 - w;
+    const y = outer.y + (outer.x - x - .32 * w) * slope - .54 * h;
+    looseCollar = { x, y, width: w, height: h };
+  }
+  return { bar, collar, discs, point, width, height, fit, support, exploded, slope, looseCollar };
 }
 
 function pigment(defs, cache, id, fill) {
@@ -128,6 +136,13 @@ function registerFace(defs, group, { plate, radius, rx, ry }, theme, style, fill
   const finish = faceFinish(plate, theme, style);
   layer.append(photo(facePhoto(finish), { x: -1, y: -1, width: 2, height: 2 }, {
     class: "barbell-plate-face", filter: fillFilter, "data-finish": finish, ...attributes }));
+  if (finish === "rubber" || finish === "black-rubber") {
+    const rubber = svgElement("clipPath", { id: id + "-rubber" });
+    rubber.append(svgElement("circle", { r: .992 }));
+    defs.append(rubber);
+    layer.append(photo("AstraBumperDetail", { x: -2, y: -2, width: 4, height: 4 }, {
+      "clip-path": `url(#${rubber.id})`, style: "mix-blend-mode:hard-light", opacity: .36 }));
+  }
   const { band, ink, fill } = plateThemeColour(plate, theme, style);
   const [red, green, blue] = fill.slice(1).match(/../g).map(channel => parseInt(channel, 16));
   const warm = finish === "rubber" && radius >= 150 && blue > red * 1.3 && blue > green * 1.2;
@@ -263,8 +278,13 @@ function drawPlate(art, defs, d, style, theme, filter, id) {
   rimClip.append(svgElement("path", { d: `M 0 ${-ry} L ${dx} ${dy - ry} A ${rx} ${ry} 0 0 1 ${dx} ${dy + ry} L 0 ${ry} A ${rx} ${ry} 0 0 0 0 ${-ry} Z` }));
   defs.append(rimClip);
   const finish = faceFinish(plate, theme, style);
-  group.append(photo(edgePhoto(finish), { x: -.5, y: -ry + Math.min(0, dy), width: dx + rx + 1, height: ry * 2 + Math.abs(dy) }, {
-    class: "barbell-plate-rim", filter: filter(colour.fill), "clip-path": `url(#${rimClip.id})` }));
+  const edge = edgePhoto(finish);
+  const frame = { x: -.5, y: -ry + Math.min(0, dy), width: dx + rx + 1, height: ry * 2 + Math.abs(dy) };
+  const rim = { "clip-path": `url(#${rimClip.id})` };
+  group.append(photo(edge, frame, { ...rim, class: "barbell-plate-rim", filter: filter(colour.fill) }));
+  if (edge === "PhotoEdgeRubber") {
+    group.append(photo(edge, frame, { ...rim, style: "mix-blend-mode:soft-light", opacity: .22 }));
+  }
   registerFace(defs, group, d, theme, style, filter(colour.fill), key, { "data-center-x": d.centerX });
   const attrs = { "data-side": side, "data-stack-index": d.index, "data-plate-value": plate.value, "data-plate-denomination": plateLabel(plate) };
   markPlate(group, plate, colour.ink, rx, ry, attrs, d.radius >= 125, theme === "lbColourBumpers");
@@ -304,16 +324,20 @@ function drawShadows(art, defs, scene, id, end) {
     (right.x - left.x) / 2, Math.max(1.5, 15 * left.scale), -.075, discs.length ? .16 : .52);
   const footprint = disc => ({
     x: (disc.x + disc.back.x) / 2 + .04 * disc.ry,
-    y: (disc.y + disc.back.y) / 2 + (exploded ? 238 : support * disc.scale) + .015 * disc.ry,
+    y: (disc.y + disc.back.y) / 2 + support * disc.scale + .015 * disc.ry,
     diameter: 2 * disc.ry,
   });
   if (exploded) {
     for (const disc of discs) {
       const foot = footprint(disc), gap = 1 - disc.radius / support;
-      for (const [dx, dy, rx, ry, angle, opacity] of nearShadow.slice(0, 2)) {
+      for (const [dx, dy, rx, ry, angle, opacity] of nearShadow.slice(0, gap < .005 ? 3 : 2)) {
         ellipse(foot.x + (dx - gap * .16) * foot.diameter, foot.y + dy * foot.diameter,
-          rx * foot.diameter, (ry + gap * .09) * foot.diameter, angle, opacity * (1 - .85 * gap));
+          rx * foot.diameter, (ry + gap * .09) * foot.diameter, angle, opacity * (1 - .60 * gap));
       }
+    }
+    if (scene.looseCollar) {
+      const { x, y, width, height } = scene.looseCollar;
+      ellipse(x + width * .35, y + height / 2 + support, width * .8, height * .22, .24, .34);
     }
     return;
   }
@@ -381,9 +405,7 @@ export function photographicBar(solution, style, explode = false, theme = "custo
   }
   if (collar.length) {
     if (exploded) {
-      const right = outer.x - outer.rx - 24, y = outer.y + (outer.x - right) * scene.slope;
-      const h = collar.radius * 2.4, w = h * 375 / 384;
-      art.append(photo("PhotoCollar", { x: right - w, y: y - h / 2, width: w, height: h }, { class: "barbell-collar-near" }));
+      art.append(photo("PhotoCollar", scene.looseCollar, { class: "barbell-collar-near" }));
     } else {
       entry = fittedLock(art, point(collar.left), -1, collar.left > -end);
     }
