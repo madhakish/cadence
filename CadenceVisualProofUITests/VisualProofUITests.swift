@@ -994,14 +994,15 @@ final class VisualProofUITests: XCTestCase {
         capture("favorites-02-library-filtered-iphone")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Starring must not open or select the lift")
 
-        let movement = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Movement'")).firstMatch
+        let movement = app.buttons["exercise-movement-filter"]
+        let equipment = app.buttons["exercise-equipment-filter"]
         for _ in 0..<4 where !movement.isHittable { app.swipeDown() }
-        XCTAssertTrue(movement.isHittable); movement.tap()
-        app.buttons["Squat"].firstMatch.tap()
-        let equipment = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equipment'")).firstMatch
-        equipment.tap(); app.buttons["barbell"].firstMatch.tap()
+        // On the SE the star can scroll Movement under the navigation bar.
+        // Its bottom edge is still hittable even when its center is covered.
+        selectFilter(movement, option: "Squat")
+        selectFilter(equipment, option: "barbell")
         capture("favorites-library-composed-iphone")
-        equipment.tap(); app.buttons["dumbbell"].firstMatch.tap()
+        selectFilter(equipment, option: "dumbbell")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No exercises match.'"))
             .firstMatch.waitForExistence(timeout: 3))
         capture("favorites-library-no-results-iphone")
@@ -1028,6 +1029,16 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(select.exists)
         select.tap()
         XCTAssertTrue(app.navigationBars["Add exercise"].waitForNonExistence(timeout: 5))
+    }
+
+    private func selectFilter(_ filter: XCUIElement, option: String) {
+        revealRootListRows([filter])
+        XCTAssertTrue(filter.isHittable)
+        filter.tap()
+        let choice = app.buttons[option].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), "The filter menu must open")
+        choice.tap()
+        XCTAssertEqual(filter.value as? String, option)
     }
 
     private func element(_ identifier: String) -> XCUIElement {
