@@ -5,7 +5,7 @@ import { verifyNativeSmoke } from "./verify-native-smoke.mjs";
 
 // Captured from xcresulttool on run 35480646912, job 105997876432.
 // Keep the real schema: Xcode 26.6 reports totalTestCount, not testsCount.
-// Its counts went from four to five when test26 joined the gate.
+// Its counts went from four to five when test27 joined the gate.
 const passing = JSON.parse(readFileSync(new URL("./native-smoke-summary.fixture.json", import.meta.url), "utf8"));
 
 test("actual Xcode summary proves all critical interactions executed", () => {

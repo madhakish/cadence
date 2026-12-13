@@ -29,7 +29,7 @@ These existing tests run without a visual-proof label:
 - `test10PlankCountdownAndLog`
 - `test13SetCompletionKeepsDominantBlockStill`
 - `test14CalculatorTargetAtAccessibilityTextSize`
-- `test26RestCountdownSurvivesThemeChange`
+- `test27RestCountdownSurvivesThemeChange`
 
 They exercise the app through XCUIAutomation using synthetic, in-memory
 fixtures. This is not proof of process-restart persistence or every product

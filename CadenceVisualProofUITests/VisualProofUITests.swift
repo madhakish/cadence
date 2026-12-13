@@ -1509,7 +1509,7 @@ final class VisualProofUITests: XCTestCase {
     /// that was counting down must still be counting when the lifter comes
     /// back, not an idle Rest button that waits for the next trip through
     /// the background to remember what it was doing.
-    func test26RestCountdownSurvivesThemeChange() throws {
+    func test27RestCountdownSurvivesThemeChange() throws {
         app.buttons["resume-session"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
         let idleRest = element("session-bottom-bar").buttons
@@ -1539,14 +1539,14 @@ final class VisualProofUITests: XCTestCase {
             titanium.exists ? titanium.isSelected : self.app.staticTexts["Titanium"].exists
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed, "Settings shows Titanium as the theme")
-        capture("after-26-theme-changed-settings-iphone")
+        capture("after-27-theme-changed-settings-iphone")
 
         app.tabBars.buttons["Today"].tap()
         XCTAssertTrue(element("home-screen").waitForExistence(timeout: 10))
         app.buttons["resume-session"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
         let survived = countdown.waitForExistence(timeout: 5)
-        capture("after-26-rest-after-theme-change-iphone")
+        capture("after-27-rest-after-theme-change-iphone")
         XCTAssertTrue(survived, "the rest countdown survives a theme change (idle Rest button shown: \(idleRest.exists))")
         let resumed = try XCTUnwrap(restSeconds(countdown))
         XCTAssertLessThan(resumed, started, "the same rest kept running; it did not restart")

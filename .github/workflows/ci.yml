@@ -629,7 +629,7 @@ jobs:
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test10PlankCountdownAndLog
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test13SetCompletionKeepsDominantBlockStill
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test14CalculatorTargetAtAccessibilityTextSize
-          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test26RestCountdownSurvivesThemeChange
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test27RestCountdownSurvivesThemeChange
       - name: Require all five interaction tests to execute
         if: always()
         run: |
