@@ -33,4 +33,25 @@ assert.ok(workflow.includes('ref: ${{ needs.gate.outputs.sha }}'));
 assert.ok(!workflow.includes('pull_request_target'));
 assert.ok(!workflow.includes('write')); // no elevated token on code execution
 assert.ok(workflow.includes('persist-credentials: false'));
+
+// Run on the gate before a Mac boots. Keep each original full-size phone
+// test exactly once, apart from the deliberate repeats at the edge widths.
+const capture = workflow.slice(workflow.indexOf('\n  capture:'), workflow.indexOf('\n  web-replay:'));
+const replay = workflow.slice(workflow.indexOf('\n  web-replay:'), workflow.indexOf('\n  edge-widths:'));
+const selected = [...capture.matchAll(/-only-testing:CadenceVisualProofUITests\/(\w+\/\w+)/g)].map(m => m[1]);
+const original = [1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
+const source = readFileSync('CadenceVisualProofUITests/VisualProofUITests.swift', 'utf8');
+const expected = original.map(id => {
+  const prefix = 'test' + String(id).padStart(2, '0');
+  const name = source.match(new RegExp('func (' + prefix + '\\w+)\\('));
+  assert.ok(name, 'Missing Swift test ' + prefix);
+  return 'VisualProofUITests/' + name[1];
+});
+expected.push('RenderLabUITests/testRenderLab');
+assert.deepEqual(selected.sort(), expected.sort());
+assert.ok(capture.includes('node web/tools/check-native-bumper-capture.mjs'));
+assert.ok(!capture.includes('capture-design-pass.mjs'));
+assert.ok(replay.includes('needs: [gate, capture]'));
+assert.ok(replay.includes('node web/tools/capture-design-pass.mjs'));
+assert.ok(!replay.includes('xcodebuild'));
 console.log('Opt-in visual CI gating tests passed');
