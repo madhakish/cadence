@@ -13,8 +13,9 @@ struct RootView: View {
     @Query private var gyms: [Gym]
     @State private var showPlateCalc = false
     @State private var showGymTag = false
-    @State private var restTimer = RestTimer()
-    @State private var workoutClock = WorkoutClock()
+    /// Owned by ThemedRoot, above the theme refresh. The watch adoption and
+    /// the foreground reconcile below drive the same instance the logger shows.
+    @Environment(RestTimer.self) private var restTimer
     @State private var pendingSessionID: String?
     @State private var pendingSignals = false
     @Query(filter: #Predicate<WorkoutSession> { !$0.isCompleted })
@@ -51,12 +52,10 @@ struct RootView: View {
         .fullScreenCover(isPresented: $showGymTag) {
             GymCardView(gym: gyms.first { $0.isDefault } ?? gyms.first)
         }
-        .environment(restTimer)
         .onReceive(NotificationCenter.default.publisher(for: .watchRestChanged)) { note in
             guard let change = note.object as? RestTimer.Change else { return }
             restTimer.adopt(change.state, exerciseName: change.exerciseName)
         }
-        .environment(workoutClock)
         .task {
             await NotificationService.cancelOrphanedHoldAlerts()
             openPendingGymTagIfNeeded()

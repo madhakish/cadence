@@ -207,12 +207,15 @@ private struct StartupRecoveryView: View {
 }
 
 /// Reads the persisted theme, mirrors it into `Theme.name`, and applies the
-/// tint + colour scheme app-wide. The tab selection is hoisted ABOVE the
-/// `.id(theme)` refresh so switching themes (from Settings) rebuilds the tree
-/// with the new palette without bouncing you back to the first tab.
+/// tint + colour scheme app-wide. The tab selection and both live timers are
+/// hoisted ABOVE the `.id(theme)` refresh so switching themes (from Settings)
+/// rebuilds the tree with the new palette without bouncing you back to the
+/// first tab or swapping a running rest for a fresh, idle `RestTimer`.
 struct ThemedRoot: View {
     @Query private var settings: [AppSettings]
     @State private var tab = 0
+    @State private var restTimer = RestTimer()
+    @State private var workoutClock = WorkoutClock()
     @StateObject private var persistenceErrors = PersistenceErrorCenter.shared
 
     private var theme: ThemeName {
@@ -222,6 +225,8 @@ struct ThemedRoot: View {
     var body: some View {
         Theme.name = theme // keep the static mirror current for every read this render
         return RootView(selection: $tab)
+            .environment(restTimer)
+            .environment(workoutClock)
             .tint(Theme.accent)
             .preferredColorScheme(theme.colorScheme)
             .id(theme)
