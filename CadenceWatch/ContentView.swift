@@ -255,6 +255,7 @@ struct SetView: View {
                 Spacer(minLength: 0)
                 Button { editingLoad = true } label: {
                     LoadFigure(load: model.display(model.load(for: set)), reps: Int(reps))
+                        .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .layoutPriority(1)
@@ -296,10 +297,14 @@ struct LoadAdjuster: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            Text(model.display(weightLb)).figure(44)
-                // The sheet squeezes a shrinkable Text to a sliver; hold its
-                // height and let only a too-wide load scale down.
-                .fixedSize(horizontal: false, vertical: true)
+            // Let the load use the height left by both rows of controls.
+            // Reserve 30 pt for the number even on the 40 mm Watch.
+            GeometryReader { space in
+                Text(model.display(weightLb)).figure(44)
+                    .frame(width: space.size.width, height: space.size.height)
+                    .accessibilityIdentifier("adjustedLoad")
+            }
+            .frame(minHeight: 30)
             HStack(spacing: 6) {
                 Button("−5 lb") { weightLb = max(0, weightLb - 5) }
                     .buttonStyle(.steel(height: 44))
@@ -585,7 +590,7 @@ struct ProposalCard: View {
     var body: some View {
         let index = (exercise.sets.firstIndex { $0.id == set.id } ?? 0) + 1
         let reps = model.proposal?.reps ?? set.reps
-        VStack(spacing: 2) {
+        VStack(spacing: 1) {
             HStack {
                 Text(set.isWarmup ? "Detected warmup" : "Detected set \(index) of \(exercise.sets.count)").caption()
                 Spacer()
@@ -595,6 +600,7 @@ struct ProposalCard: View {
             Spacer(minLength: 0)
             Button { editingLoad = true } label: {
                 LoadFigure(load: model.display(model.load(for: set)), reps: reps)
+                    .frame(minHeight: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .layoutPriority(1)
@@ -602,9 +608,15 @@ struct ProposalCard: View {
             .accessibilityHint("Adjust the load. Turn the Digital Crown to correct the detected reps.")
             Spacer(minLength: 0)
             ProposalActions(reps: reps)
-            Button("Skip", role: .destructive) { model.skip(set) }
-                .accessibilityIdentifier("skipSet")
-                .font(.footnote.weight(.semibold)).buttonStyle(.plain).foregroundStyle(Forge.steel)
+            Button(role: .destructive) { model.skip(set) } label: {
+                Text("Skip")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Forge.steel)
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("skipSet")
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .focusable()

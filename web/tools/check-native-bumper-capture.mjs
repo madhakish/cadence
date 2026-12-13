@@ -1,11 +1,24 @@
 // Compare iPhone RenderLab's one-pair and two-pair photographs to the Astra camera.
 import assert from "node:assert/strict";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const captures = process.argv[2];
 assert(captures, "Pass the directory of native RenderLab PNGs");
+// Check every exported frame before measuring selected material patches.
+// Reading raw pixels also detects a PNG truncated after its header.
+const dimensions = { diag: [1672, 941], row: [1170, 252], hero: [1170, 657], blowup: [1170, 900] };
+const files = (await readdir(captures)).filter(name => name.endsWith(".png")).sort();
+assert.equal(files.length, 25, "Expected the environment and 24 equipment views");
+for (const [index, name] of files.entries()) {
+  const [number, kind] = name.split("-");
+  assert.equal(number, String(index).padStart(2, "0"), "Missing or duplicate studio image at " + name);
+  const { info } = await sharp(join(captures, name), { failOn: "warning" }).raw().toBuffer({ resolveWithObject: true });
+  assert.deepEqual([info.width, info.height], dimensions[kind], name);
+}
+
 const reference = fileURLToPath(new URL("../../docs/design-pass/astra-2026-11-01/03-platform-oak-blue.png", import.meta.url));
 const regions = { near: [175, 110, 600, 710], far: [1110, 110, 1580, 710] };
 const width = 1672, height = 941;

@@ -1,3 +1,4 @@
+import notify
 import XCTest
 
 /// Visual proof checks button geometry and attaches each screen to the result bundle. Skipped
@@ -37,6 +38,7 @@ final class CadenceWatchScreenshotTests: XCTestCase {
             let button = app.buttons[id]
             XCTAssertTrue(button.waitForExistence(timeout: 5), id, file: file, line: line)
             let bounds = button.frame
+            XCTAssertGreaterThanOrEqual(min(bounds.width, bounds.height), 32, id, file: file, line: line)
             XCTAssertTrue(button.isHittable && screen.contains(bounds), "\(id) \(bounds) in \(screen)", file: file, line: line)
             XCTAssertFalse(frames.contains { $0.intersects(bounds) }, "\(id) overlaps another control", file: file, line: line)
             frames.append(bounds)
@@ -85,6 +87,21 @@ final class CadenceWatchScreenshotTests: XCTestCase {
         assertControls(app, ["load", "done", "skipSet"])
         XCTAssertTrue(app.buttons["load"].label.contains("kg"))
         shoot("10-metric-large-text")
+        app.buttons["load"].tap()
+        assertControls(app, ["−5", "+5", "loadDone", "dropLoad"])
+        let load = app.staticTexts["adjustedLoad"]
+        XCTAssertEqual(load.label, "83.9 kg")
+        XCTAssertGreaterThanOrEqual(load.frame.height, 24)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(load.frame))
+        let close = app.buttons["Close"].firstMatch
+        if close.exists { XCTAssertFalse(close.frame.intersects(load.frame)) }
+        XCTAssertLessThanOrEqual(load.frame.maxY, app.buttons["+5"].frame.minY)
+        app.buttons["+5"].tap()
+        XCTAssertEqual(load.label, "86.2 kg")
+        shoot("14-metric-adjuster-large-text")
+        app.buttons["loadDone"].tap()
+        XCTAssertTrue(app.buttons["load"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["load"].label.hasPrefix("86.2 kg"))
     }
 
     func testCaptureExerciseListAndTimer() {
@@ -140,10 +157,17 @@ final class CadenceWatchScreenshotTests: XCTestCase {
 
     /// A detected set that logged itself: rest offers "N reps · Edit".
     func testCaptureAnAutoLoggedSet() {
-        let app = launch(["--watch-fixture", "--watch-fixture-motion"])
+        let app = launch(["--watch-fixture", "--watch-fixture-motion", "--watch-fixture-phone-rest"])
         app.buttons["start"].tap()
         XCTAssertTrue(app.buttons["autoLogged"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["restTitle"].label.contains("5 logged"))
         shoot("08-rest-auto-logged")
+        app.buttons["+30 s"].tap()
+        XCTAssertEqual(app.buttons["autoLogged"].label, "5 reps · Edit")
+        XCTAssertEqual(notify_post("com.madhakish.Cadence.watch-fixture.phone-rest"), 0)
+        XCTAssertTrue(app.buttons["autoLogged"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["restTitle"].label, "Rest")
+        XCTAssertTrue(app.buttons["skipRest"].isHittable)
+        shoot("13-phone-rest")
     }
 }

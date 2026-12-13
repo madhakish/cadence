@@ -378,7 +378,6 @@ struct PlateCalculatorView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let displayedSolution {
                         BarbellInspectionView(solution: displayedSolution, plateStyle: plateStyle, plateTheme: plateTheme)
-                        .accessibilityLabel("Expanded loaded bar diagram")
                         LoadoutSummaryView(requestedLb: requested, loadout: displayedSolution.loadout, targetUnit: targetUnit,
                                            plateStyle: plateStyle, plateTheme: plateTheme)
                             .padding(.horizontal)

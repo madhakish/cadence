@@ -176,8 +176,10 @@ jobs:
             source_dir="dist/suites/cadence-suite-$suite-${{ needs.gate.outputs.sha }}"
             test "$(cat "$source_dir/commit.txt")" = "$(git rev-parse HEAD)"
             test -s "$source_dir/manifest.json"
+            jq -e '.failedTests == 0 and .skippedTests == 0 and .passedTests > 0' "$source_dir/summary-$suite.json"
             cp -R "$source_dir/." dist/visual-proof/
           done
+          jq -e -s 'map(.passedTests) | add == 22' dist/visual-proof/summary-*.json
           jq -s 'add' dist/suites/*/manifest.json > dist/visual-proof/manifest.json
           test -s dist/visual-proof/native-fixture.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -252,6 +254,7 @@ jobs:
             xcrun xcresulttool export attachments --path build/VisualEdge.xcresult --output-path dist/visual-edge
             xcrun xcresulttool get test-results summary --path build/VisualEdge.xcresult > dist/visual-edge/test-summary.json
           fi
+          jq -e '.passedTests == 9 and .failedTests == 0 and .skippedTests == 0' dist/visual-edge/test-summary.json
       - name: Upload exact-width proof
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -311,7 +314,8 @@ jobs:
           jq -e '[.[].attachments[] | select(.exportedFileName | endswith(".png")) |
             .suggestedHumanReadableName | split("_0_")[0]] as $shots |
             (["01-start","02-set","03-load-adjuster","04-rest","05-rest-scrolled","06-rest-proposal",
-              "07-proposal-card","08-rest-auto-logged","09-summary","10-metric-large-text","11-exercises","12-hold"]
+              "07-proposal-card","08-rest-auto-logged","09-summary","10-metric-large-text","11-exercises","12-hold",
+              "13-phone-rest","14-metric-adjuster-large-text"]
               - $shots) == []' dist/watch/manifest.json
       - name: Upload Watch proof
         if: always()
