@@ -709,6 +709,11 @@ final class VisualProofUITests: XCTestCase {
             XCTFail("Tapping the padded \(component) field did not open the number pad")
             return
         }
+        // With a software keyboard the number pad covered all three fields:
+        // you typed blind. The focused field must end up above it.
+        let revealed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [revealed], timeout: 3), .completed,
+                       "The focused \(component) field stays visible above the number pad")
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
         XCTAssertEqual(field.value as? String, value, "Exact-entry typing must replace the complete component")
     }

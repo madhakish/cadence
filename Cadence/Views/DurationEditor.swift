@@ -79,30 +79,39 @@ struct DurationEditor: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    readout
-                    steppers
-                    presets
-                    choice(zeroLabel, selected: draft == 0, font: .headline) { set(0) }
-                        .accessibilityIdentifier("duration-zero")
-                    exactEntry
-                    if draft == nil {
-                        Text("Enter whole numbers totaling no more than 60:00.")
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 20) {
+                        readout
+                        steppers
+                        presets
+                        choice(zeroLabel, selected: draft == 0, font: .headline) { set(0) }
+                            .accessibilityIdentifier("duration-zero")
+                        exactEntry
+                        if draft == nil {
+                            Text("Enter whole numbers totaling no more than 60:00.")
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.hardStop)
+                                .accessibilityIdentifier("duration-entry-error")
+                        }
+                        Text("Up to 60:00. Nothing changes until you tap Save.")
                             .font(.subheadline)
-                            .foregroundStyle(Theme.hardStop)
-                            .accessibilityIdentifier("duration-entry-error")
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
                     }
-                    Text("Up to 60:00. Nothing changes until you tap Save.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .scrollDismissesKeyboard(.interactively)
+                // A focused field that lands behind the number pad is typed blind.
+                // Reveal it on focus, and again once the keyboard has finished
+                // rising, since the first scroll runs before its inset exists.
+                .onChange(of: focusedComponent) { _, component in reveal(component, with: proxy) }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                    reveal(focusedComponent, with: proxy)
+                }
             }
-            .scrollDismissesKeyboard(.interactively)
             .background(Theme.background)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -228,6 +237,14 @@ struct DurationEditor: View {
                 .onTapGesture { focusedComponent = component }
                 .accessibilityLabel(component.rawValue)
                 .accessibilityIdentifier("duration-\(component.rawValue.lowercased())")
+        }
+        .id(component)
+    }
+
+    private func reveal(_ component: Component?, with proxy: ScrollViewProxy) {
+        guard let component else { return }
+        withAnimation(reduceMotion ? nil : .snappy(duration: Theme.shortMotion)) {
+            proxy.scrollTo(component, anchor: .center)
         }
     }
 
