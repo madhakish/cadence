@@ -57,4 +57,6 @@ it stops being true. Keep this file short enough to read every time.
   screen, using the same issue handler and assertions.
 - The Exercise Library search can expose a star in both Recent and the matching
   category. The favorites proofs wait for keyboard dismissal and check that the
-  chosen star is inside the list viewport before tapping it once.
+  chosen star is inside the list viewport before tapping it once. Revealing the
+  star can move Movement under the navigation bar at 375 points. Reveal both
+  filter rows after starring before opening either menu.
