@@ -18,6 +18,15 @@ final class VisualProofUITests: XCTestCase {
 
     func test01HomeAndAdHocWork() {
         capture("after-01-home-iphone")
+        let heroPlate = element("barbell-plate-left-0")
+        XCTAssertTrue(heroPlate.exists, "The default fixture's bar-total set should show a loaded bar")
+        // The primary action is on the first screen, above the tab bar.
+        assertOnFirstScreen(app.buttons["resume-session"])
+        // The membership tag stays one tap from launch (product rule), as a
+        // labelled header control rather than a full-width accent block.
+        XCTAssertTrue(app.buttons["gym-tag"].isHittable)
+        // The program's day list sits on the first screen, not under the tab bar.
+        XCTAssertTrue(app.buttons["preview-program-day"].isHittable)
 
         let activity = app.buttons["activity-quick-log"]
         for _ in 0..<4 where !activity.isHittable { app.swipeUp() }
@@ -25,6 +34,84 @@ final class VisualProofUITests: XCTestCase {
         activity.tap()
         XCTAssertTrue(element("activity-log-screen").waitForExistence(timeout: 5))
         capture("after-02-ad-hoc-work-iphone")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
+
+        // Discard is off the main flow (behind the hero's menu) but still
+        // reachable, and still confirmed before anything is deleted.
+        let resume = app.buttons["resume-session"]
+        for _ in 0..<6 where !resume.isHittable { app.swipeDown() }
+        XCTAssertFalse(app.buttons["Discard session"].exists, "discard must not sit beside Resume")
+        app.buttons["session-actions"].tap()
+        let discard = app.buttons["Discard session"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        let confirm = app.sheets.buttons["Discard session"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(resume.exists, "the menu alone deletes nothing")
+        confirm.tap()
+        XCTAssertTrue(resume.waitForNonExistence(timeout: 5))
+        for _ in 0..<3 { app.swipeDown() }
+        XCTAssertTrue(app.buttons["start-today"].isHittable)
+        capture("after-01b-home-ready-iphone")
+
+        app.terminate()
+        let category = app.launchArguments.firstIndex(of: "-UIPreferredContentSizeCategoryName")!
+        app.launchArguments[category + 1] = "UICTContentSizeCategoryAccessibilityXXXL"
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+        capture("after-01c-home-accessibility-iphone")
+        // At the largest text size Resume still lands on the first screen
+        // without a scroll; the hero's picture gives way, not the action.
+        assertOnFirstScreen(app.buttons["resume-session"])
+        let program = app.buttons["preview-program-day"]
+        for _ in 0..<4 where !program.isHittable { app.swipeUp() }
+        XCTAssertTrue(program.isHittable)
+        capture("after-01d-home-accessibility-program-iphone")
+
+        // A library edit must not relabel the already-open session. The
+        // fixture gives its heaviest prescribed sets captured meanings that
+        // differ from both the lighter sets and today's exercise definition.
+        app.terminate()
+        app.launchArguments[category + 1] = "UICTContentSizeCategoryL"
+        app.launchArguments.append("--today-load-basis-proof")
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+        for (name, load) in [("Back Squat", "60 lb each"), ("Romanian Deadlift", "80 lb assistance")] {
+            let row = app.buttons["today-session-lift-\(name)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue(row.label.contains(load), row.label)
+            XCTAssertFalse(row.label.contains("Each side:"), row.label)
+        }
+        XCTAssertFalse(heroPlate.exists, "Neither displayed load is a total on the bar")
+        capture("after-01e-home-captured-load-basis-iphone")
+
+        // The next workout follows the library as it stands now. Only the
+        // squat is back to a bar total once the captured session is gone.
+        app.buttons["session-actions"].tap()
+        app.buttons["Discard session"].firstMatch.tap()
+        app.sheets.buttons["Discard session"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["start-today"].waitForExistence(timeout: 5))
+        let plannedSquat = app.buttons["today-plan-lift-Back Squat"]
+        let plannedDeadlift = app.buttons["today-plan-lift-Romanian Deadlift"]
+        XCTAssertTrue(plannedSquat.exists && plannedDeadlift.exists)
+        XCTAssertTrue(plannedSquat.label.contains("Each side:"), plannedSquat.label)
+        XCTAssertFalse(plannedDeadlift.label.contains("Each side:"), plannedDeadlift.label)
+        XCTAssertTrue(heroPlate.exists, "The squat's planned total should show its loaded bar")
+
+        // Changing the available plates leaves the open session's captured
+        // weight in place. The new stack needs its own visible total.
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--today-load-basis-proof" }
+        app.launchArguments.append("--plate-proof=workout-rack-mismatch")
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+        let squat = app.buttons["today-session-lift-Back Squat"]
+        revealRootListRows([squat])
+        XCTAssertTrue(squat.label.contains("138.7 lb"), squat.label)
+        XCTAssertTrue(squat.label.contains("Rack load 133.2 lb"), squat.label)
+        XCTAssertTrue(squat.label.contains("20 kg"), squat.label)
+        capture("after-01f-home-rack-load-iphone")
     }
 
     func test02CurrentSessionAndExactPlateStack() {
@@ -45,6 +132,81 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(inspect.isHittable)
         XCTAssertTrue(visible.contains(inspect.frame))
         capture("after-03b-current-set-plates-iphone")
+
+        // The fixture's squat is still catalogued as a barbell, but the last
+        // working set snapshots 60 lb per implement. Its exercise pane must
+        // present that recorded meaning without offering a whole-bar inspection.
+        app.terminate()
+        app.launchArguments.append("--today-load-basis-proof")
+        app.launch()
+        let resume = app.buttons["resume-session"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 8))
+        resume.tap()
+        let next = app.buttons["done-set"]
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        next.tap()
+        XCTAssertTrue(app.staticTexts["SET 3 OF 3"].waitForExistence(timeout: 5))
+        app.buttons["exercise-info-Back Squat"].tap()
+        XCTAssertTrue(element("exercise-detail-screen").waitForExistence(timeout: 6))
+        XCTAssertTrue(app.staticTexts["60 lb each"].exists)
+        XCTAssertFalse(app.buttons["expand-loaded-bar"].exists)
+
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--today-load-basis-proof" }
+        app.launchArguments.append("--plate-proof=workout-custom-stack")
+        app.launch()
+        XCTAssertTrue(resume.waitForExistence(timeout: 8))
+        resume.tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let bottomBar = element("session-bottom-bar")
+        XCTAssertTrue(bottomBar.waitForExistence(timeout: 5))
+        let top = app.navigationBars["Lower Forge"].frame.maxY
+        let viewport = CGRect(x: window.minX, y: top, width: window.width,
+                              height: bottomBar.frame.minY - top)
+        // XCTest can report a button as hittable while the persistent workout
+        // controls intercept a tap. Bring its entire frame above the bar.
+        revealRootListRows([inspect], viewport: viewport)
+        XCTAssertTrue(inspect.isHittable)
+        capture("workout-custom-stack-in-session-iphone")
+        inspect.tap()
+
+        let artwork = element("barbell-inspection-artwork")
+        let opened = artwork.waitForExistence(timeout: 5)
+        if !opened { capture("workout-custom-stack-inspector-unavailable-iphone") }
+        XCTAssertTrue(opened, "The workout's inspect button must open its loaded bar")
+        let toggle = app.buttons["barbell-explode-toggle"]
+        let denominations = ["20 kg", "1.125 kg", "1.125 lb"]
+        for state in ["Assembled", "Exploded"] {
+            assertInspectorState(state, button: toggle)
+            XCTAssertTrue(artwork.label.contains("130.5 lb / 59.2 kg"), artwork.label)
+            for side in ["left", "right"] {
+                for (index, denomination) in denominations.enumerated() {
+                    let plate = artwork.staticTexts["barbell-plate-\(side)-\(index)"]
+                    XCTAssertTrue(plate.exists)
+                    XCTAssertTrue(plate.label.hasPrefix("\(denomination) plate"), plate.label)
+                }
+                XCTAssertFalse(artwork.staticTexts["barbell-plate-\(side)-3"].exists)
+            }
+            let collars = artwork.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Collars, 2 lb")).firstMatch
+            XCTAssertTrue(collars.exists)
+            let totals = app.scrollViews.containing(.button, identifier: "barbell-explode-toggle").firstMatch
+                .descendants(matching: .any).matching(identifier: "loadout-achieved-total")
+            XCTAssertEqual(totals.count, 1, "One achieved total in either pose")
+            XCTAssertTrue(app.staticTexts["Both sides"].firstMatch.exists, "The inventory names the count basis")
+            capture("workout-custom-stack-\(state.lowercased())-iphone")
+            if state == "Assembled" {
+                let inspector = app.scrollViews.containing(.button, identifier: "barbell-explode-toggle").firstMatch
+                let workoutBar = inspector.staticTexts["15 kg bar, 20 kg + 1.125 kg + 1.125 lb / side"]
+                XCTAssertTrue(workoutBar.exists, "The inspector shows the selected bar and exact sleeve load")
+                XCTAssertTrue(inspector.frame.intersection(window).contains(workoutBar.frame),
+                              "The bar and sleeve readout fits inside the assembled inspector")
+                capture("workout-custom-stack-bar-and-plates-iphone")
+                toggle.tap()
+            }
+        }
+        app.navigationBars["Back Squat"].buttons["Done"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 5),
+                      "Closing the bar inspector returns to the workout")
     }
 
     func test03ExercisePaneAndPreservedAnatomy() {
@@ -99,9 +261,12 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(keyboardDone.waitForExistence(timeout: 3))
         keyboardDone.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
-        let achieved = app.staticTexts["ACHIEVED WITH BAR"]
-        for _ in 0..<3 where !achieved.isHittable { app.swipeUp() }
-        XCTAssertTrue(achieved.isHittable)
+        let achieved = element("loadout-achieved-total")
+        XCTAssertTrue(achieved.isHittable,
+                      "The achieved load must be readable before scrolling past the equipment stage")
+        XCTAssertTrue(achieved.label.contains("from 139 lb, minus"), achieved.label)
+        XCTAssertFalse(app.staticTexts["Tap to inspect"].exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Difference:")).firstMatch.exists)
         capture("after-07-plate-calculator-iphone")
 
         let inspect = element("expand-loaded-bar")
@@ -113,9 +278,11 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 3))
         assertInspectorState("Assembled", button: toggle)
         // The calculator beneath this sheet has its own accessible bar.
-        // The artwork is the SceneKit solid where Metal is available and the
-        // sprite scroll view otherwise; both expose the same plate children.
+        // Both photographic poses expose those same physical plate children.
         let artwork = element("barbell-inspection-artwork")
+        let frame = artwork.frame
+        XCTAssertEqual(frame.width / frame.height, 1672.0 / 941.0, accuracy: 0.03,
+                       "The assembled camera must fit the photograph without stretching its border.")
         let firstLeft = artwork.staticTexts["barbell-plate-left-0"]
         XCTAssertTrue(firstLeft.waitForExistence(timeout: 3))
         XCTAssertTrue(firstLeft.label.contains("plate, 1 from inside, left side"), firstLeft.label)
@@ -131,18 +298,79 @@ final class VisualProofUITests: XCTestCase {
         assertInspectorState("Assembled", button: toggle)
 
         app.navigationBars["Loaded bar"].buttons["Done"].tap()
+        let window = app.windows.firstMatch.frame
+        let top = app.navigationBars["Plates"].frame.maxY
+        let calculatorViewport = CGRect(x: window.minX, y: top, width: window.width,
+                                        height: window.maxY - top)
+        // A fling can pass a lazy row between checks at 375 pt.
+        func tapCalculatorRow(_ row: XCUIElement, scrollingBy distance: CGFloat) {
+            for _ in 0..<12 {
+                if row.isHittable && calculatorViewport.contains(row.frame) { break }
+                scrollRootList(by: distance, viewport: calculatorViewport)
+            }
+            let visible = row.isHittable && calculatorViewport.contains(row.frame)
+            if !visible { capture("calculator-control-unreachable") }
+            XCTAssertTrue(visible, "Calculator control \(row) at \(row.frame) must fit inside \(calculatorViewport)")
+            row.tap()
+        }
         let equipment = app.buttons["Equipment & loading"]
-        for _ in 0..<10 where !equipment.isHittable { app.swipeUp() }
-        XCTAssertTrue(equipment.isHittable)
-        equipment.tap()
-        app.segmentedControls.buttons["Bumper"].tap()
-        for _ in 0..<10 where !inspect.isHittable { app.swipeDown() }
-        XCTAssertTrue(inspect.isHittable)
-        inspect.tap()
+        tapCalculatorRow(equipment, scrollingBy: -100)
+        let bumper = app.segmentedControls.buttons["Bumper"]
+        tapCalculatorRow(bumper, scrollingBy: -100)
+        XCTAssertTrue(bumper.isSelected, "The calculator must switch to bumpers")
+        tapCalculatorRow(inspect, scrollingBy: 100)
         XCTAssertTrue(toggle.waitForExistence(timeout: 3))
         toggle.tap()
         assertInspectorState("Exploded", button: toggle)
         capture("barbell-bumper-exploded-iphone")
+
+        app.navigationBars["Loaded bar"].buttons["Done"].tap()
+        let reference = app.buttons["Plate reference"]
+        tapCalculatorRow(reference, scrollingBy: -100)
+        let pounds = app.segmentedControls.buttons["Pounds"]
+        tapCalculatorRow(pounds, scrollingBy: -100)
+        XCTAssertTrue(pounds.isSelected, "The reference must switch to pounds")
+        let firstPlate = element("plate-reference-55-lb")
+        for _ in 0..<8 {
+            if firstPlate.isHittable && calculatorViewport.contains(firstPlate.frame) { break }
+            scrollRootList(by: -100, viewport: calculatorViewport)
+        }
+        XCTAssertTrue(firstPlate.isHittable && calculatorViewport.contains(firstPlate.frame))
+        XCTAssertTrue(firstPlate.label.contains("55 lb"))
+        capture("after-07b-astra-pound-plate-reference-iphone")
+        verifyLargeTextInspectorFraming()
+    }
+
+    /// Kept in test04 so the existing visual-proof workflow executes both
+    /// the geometric regression and the real inspector at maximum text size.
+    private func verifyLargeTextInspectorFraming() {
+        app.terminate()
+        app.launchArguments = ["--visual-proof", "--render-lab", "--studio-framing-proof",
+            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let done = app.staticTexts["render-lab-done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 90), "Production studio projection checks must finish")
+        XCTAssertEqual(done.label, "render-lab-done", "A plate left the viewport or caption reserve")
+        let toggle = app.buttons["barbell-explode-toggle"]
+        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable)
+        let artwork = element("barbell-inspection-artwork")
+        let assembledHeight = artwork.frame.height
+        toggle.tap()
+        assertInspectorState("Exploded", button: toggle)
+        let grows = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            artwork.frame.height > assembledHeight * 1.5
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [grows], timeout: 5), .completed,
+                       "The canvas must grow vertically as well as horizontally with its captions")
+        for _ in 0..<5 where artwork.frame.minY < app.windows.firstMatch.frame.minY + 80 { app.swipeDown() }
+        capture("barbell-long-stack-accessibility-top-iphone")
+        app.swipeLeft()
+        capture("barbell-long-stack-accessibility-scrolled-iphone")
+        for _ in 0..<5 where !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.isHittable, "The assembled/exploded control remains reachable at large text")
+        capture("barbell-long-stack-accessibility-captions-iphone")
     }
 
     /// #196: the floating plate button must never sit on top of a control.
@@ -171,6 +399,15 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertFalse(plate.isHittable, "the session cover has no floating plate button; its bottom bar owns that band")
     }
 
+    /// Exists, hittable and wholly above the tab bar, without any scrolling.
+    private func assertOnFirstScreen(_ control: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(control.waitForExistence(timeout: 5), "\(control) never materialised", file: file, line: line)
+        XCTAssertTrue(control.isHittable, "\(control) is not hittable", file: file, line: line)
+        let tabBar = app.tabBars.firstMatch.frame
+        XCTAssertLessThanOrEqual(control.frame.maxY, tabBar.minY,
+                                 "\(control.frame) ends under the tab bar at \(tabBar.minY)", file: file, line: line)
+    }
+
     private func assertScrolledEndClearsPlateButton(_ surface: String, button plate: XCUIElement) {
         for _ in 0..<6 { app.swipeUp() }
         // Capture BEFORE asserting so the artifact shows the state that was
@@ -189,7 +426,7 @@ final class VisualProofUITests: XCTestCase {
 
     func test09WorkoutPreviewInspection() {
         let preview = app.buttons["preview-program-day"]
-        for _ in 0..<10 where !preview.isHittable { app.swipeUp() }
+        revealRootListRows([preview])
         XCTAssertTrue(preview.isHittable)
         preview.tap()
         XCTAssertTrue(element("workout-preview-screen").waitForExistence(timeout: 5))
@@ -280,7 +517,18 @@ final class VisualProofUITests: XCTestCase {
             app.buttons["resume-session"].tap()
             XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
             let working = element("active-set-group")
-            for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+            if suffix.isEmpty {
+                // A fling can scroll the first warmup out of the lazy List
+                // before the working group stops under the pinned header.
+                let window = app.windows.firstMatch.frame
+                let top = app.navigationBars["Lower Forge"].frame.maxY + 80
+                let viewport = CGRect(x: window.minX, y: top, width: window.width,
+                                      height: element("session-bottom-bar").frame.minY - top)
+                let warmups = (1...2).map { app.buttons["Warmup \($0) of 2, done"].firstMatch }
+                revealRootListRows(warmups + [working], viewport: viewport)
+            } else {
+                for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+            }
             capture("after-23-set-plan-expanded\(suffix)-iphone")
             if !suffix.isEmpty { continue }
 
@@ -484,7 +732,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
         app.buttons["resume-session"].tap()
         XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
-        try auditSurface("current-session")
+        try auditSurface("current-session", separateChecks: true)
 
         // The session is a full-screen cover with no floating button; a fresh
         // launch lands on Today, where the calculator is one tap away.
@@ -497,7 +745,7 @@ final class VisualProofUITests: XCTestCase {
         try auditSurface("plate-calculator")
     }
 
-    private func auditSurface(_ name: String) throws {
+    private func auditSurface(_ name: String, separateChecks: Bool = false) throws {
         var issues: [String] = []
         var advisories: [String] = []
         // Judged against the app's surface, not system chrome or artwork:
@@ -525,11 +773,11 @@ final class VisualProofUITests: XCTestCase {
             !barOwn.contains(frame) && chrome.contains(where: { $0.intersects(frame) })
         }
         let nonInteractive: [XCUIElement.ElementType] = [.staticText, .other, .progressIndicator, .image]
-        let types: XCUIAccessibilityAuditType = [
+        let types: [XCUIAccessibilityAuditType] = [
             .sufficientElementDescription, .hitRegion, .contrast, .dynamicType,
             .trait, .elementDetection,
         ]
-        try app.performAccessibilityAudit(for: types) { issue in
+        let recordIssue: (XCUIAccessibilityAuditIssue) -> Bool = { issue in
             let element = issue.element
             let identifier = element?.identifier ?? ""
             if issue.auditType == .contrast, let frame = element?.frame,
@@ -555,6 +803,13 @@ final class VisualProofUITests: XCTestCase {
                 issues.append(line)
             }
             return true // keep collecting; the assertion below reports the full list
+        }
+        // XCTest can time out auditing the entire workout in one call.
+        // Run every check under its own audit deadline on that screen.
+        let groups = separateChecks ? types : [types.reduce(into: []) { $0.formUnion($1) }]
+        for group in groups {
+            print("Accessibility audit on \(name), types \(group.rawValue)")
+            try app.performAccessibilityAudit(for: group, recordIssue)
         }
         capture("after-12-audit-\(name)-iphone")
         if !advisories.isEmpty {
@@ -631,12 +886,14 @@ final class VisualProofUITests: XCTestCase {
                                        height: window.maxY - top - 34)
             let inputRow = app.cells.containing(.textField, identifier: "plate-target").firstMatch
             revealRootListRows([inputRow], viewport: inputViewport)
-            // The plain List pins the scrolled section's header over the top
-            // of this row at accessibility sizes, and the frame check above
-            // cannot see that. Nudge the row back below the header, then wait.
-            for _ in 0..<2 where !target.isHittable {
+            // A partly covered field can still be hittable. Measure the
+            // pinned header too, so the capture shows the whole input.
+            let requestedHeader = app.staticTexts["Requested target"].firstMatch
+            XCTAssertTrue(requestedHeader.exists)
+            for _ in 0..<6 where target.frame.minY < max(top, requestedHeader.frame.maxY + 8) {
                 scrollRootList(by: 80, viewport: inputViewport)
             }
+            XCTAssertGreaterThanOrEqual(target.frame.minY, requestedHeader.frame.maxY + 8)
             let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: target)
             XCTAssertEqual(XCTWaiter.wait(for: [hittable], timeout: 6), .completed,
                            "the target must be tappable once the keyboard has closed; field \(target.frame), row \(inputRow.frame), viewport \(inputViewport)")
@@ -656,6 +913,12 @@ final class VisualProofUITests: XCTestCase {
             units.buttons["kg"].tap()
             XCTAssertTrue(units.buttons["kg"].isSelected)
             XCTAssertEqual(target.value as? String, "139", "switching units preserves the entered number")
+            if name == "accessibility" {
+                let achieved = element("loadout-achieved-total")
+                revealRootListRows([achieved], viewport: inputViewport)
+                XCTAssertTrue(achieved.label.contains("Achieved total, bar included"))
+                capture("after-14-calculator-achieved-accessibility-iphone")
+            }
         }
     }
 
@@ -738,20 +1001,24 @@ final class VisualProofUITests: XCTestCase {
         let submitSearch = app.buttons["exercise-search-done"]
         XCTAssertTrue(submitSearch.waitForExistence(timeout: 5))
         submitSearch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "Submitting search must leave the results unobstructed")
         let add = app.buttons["Add Back Squat to Favorites"].firstMatch
-        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        revealRootListRows([add])
+        XCTAssertTrue(add.isHittable, "The library favorite button must accept a tap")
         add.tap()
         let remove = app.buttons["Remove Back Squat from Favorites"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         XCTAssertEqual(remove.value as? String, "Favorite")
-        capture("favorites-02-library-filtered-iphone")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Starring must not open or select the lift")
+        let movement = app.buttons["exercise-movement-filter"]
+        let equipment = app.buttons["exercise-equipment-filter"]
+        revealRootListRows([movement, equipment])
+        capture("favorites-02-library-filtered-iphone")
 
-        let movement = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Movement'")).firstMatch
-        for _ in 0..<4 where !movement.isHittable { app.swipeDown() }
-        XCTAssertTrue(movement.isHittable); movement.tap()
-        app.buttons["Squat"].firstMatch.tap()
-        let equipment = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equipment'")).firstMatch
+        movement.tap()
+        let squat = app.buttons["Squat"].firstMatch
+        XCTAssertTrue(squat.waitForExistence(timeout: 5), "Movement must open its menu")
+        squat.tap()
         equipment.tap(); app.buttons["barbell"].firstMatch.tap()
         capture("favorites-library-composed-iphone")
         equipment.tap(); app.buttons["dumbbell"].firstMatch.tap()
@@ -963,11 +1230,12 @@ final class VisualProofUITests: XCTestCase {
                                   height: window.maxY - top - 34)
             let stage = app.cells.containing(.button, identifier: "expand-loaded-bar").firstMatch
             revealRootListRows([stage], viewport: viewport)
+            let calculator = element("plate-calculator-screen")
             for side in ["left", "right"] {
-                let disc = element("barbell-plate-\(side)-0")
+                let disc = calculator.staticTexts["barbell-plate-\(side)-0"]
                 XCTAssertTrue(disc.waitForExistence(timeout: 3))
                 XCTAssertTrue(disc.label.contains(plate), "The visible plate must match the solved denomination")
-                XCTAssertFalse(element("barbell-plate-\(side)-1").exists)
+                XCTAssertFalse(calculator.staticTexts["barbell-plate-\(side)-1"].exists)
             }
             capture("after-calculator-single-\(plate.replacingOccurrences(of: " ", with: "-"))-iphone")
         }
@@ -1092,6 +1360,73 @@ final class VisualProofUITests: XCTestCase {
                       "confirming deletes the program and returns to the Program tab")
         XCTAssertTrue(blank.waitForNonExistence(timeout: 5), "the blank program's row is gone")
         XCTAssertTrue(populated.exists, "the seeded program keeps its row")
+    }
+
+    /// The gorilla Today tab "drops back to the main screen and what you're
+    /// doing". With nothing timed it lands on Today, never in a session that
+    /// was only opened. Once the workout clock runs, it reopens the live
+    /// session from another tab and from Today itself (a second tap on the
+    /// selected tab must still reach the app).
+    func test24TodayTabReturnsToLiveWorkout() {
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        capture("after-24-tab-bar-today-iphone")
+
+        app.tabBars.buttons["Program"].tap()
+        capture("after-24-tab-bar-unselected-iphone")
+        today.tap()
+        XCTAssertTrue(today.isSelected)
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("active-session-screen").exists, "an open but unstarted session is not in progress")
+
+        app.buttons["resume-session"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let start = app.buttons["Start workout clock"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        capture("after-24-live-session-iphone")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["History"].tap()
+        today.tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8),
+                      "Today reopens the timed workout from another tab")
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
+
+        today.tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8),
+                      "a second tap on Today reopens the timed workout too")
+
+        // Leave no running clock or Live Activity behind on a shared simulator.
+        app.buttons["Workout and session controls"].firstMatch.tap()
+        let reset = app.buttons["Reset to not started"].firstMatch
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        app.buttons["Back"].firstMatch.tap()
+        app.tabBars.buttons["Program"].tap()
+        today.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("active-session-screen").waitForExistence(timeout: 2),
+                       "with the clock reset the session is no longer in progress")
+    }
+
+    /// The tab bar keeps its size at accessibility text sizes (the system
+    /// shows the large content viewer on a long press instead), so the mark
+    /// and the plate button must still sit clear of each other there.
+    func test25TabBarAtAccessibilityTextSize() {
+        app.terminate()
+        app.launchArguments[app.launchArguments.count - 1] = "UICTContentSizeCategoryAccessibilityXXXL"
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+        let today = app.tabBars.buttons["Today"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        capture("after-25-tab-bar-accessibility-iphone")
+        XCTAssertGreaterThanOrEqual(today.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(today.frame.width, 44)
+        XCTAssertFalse(today.frame.intersects(app.buttons["Plate calculator"].frame),
+                       "the Today mark and the plate button never overlap")
     }
 
     /// App palettes are distinct from the ten equipment themes. Retain both

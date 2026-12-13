@@ -130,7 +130,7 @@ The app aggregate requires successful core/web/preflight
 checks and all native validation selected for the change.
 
 Repository auto-merge is enabled. `auto-merge.yml` opts non-draft, same-repository
-pull requests into native squash auto-merge when they target the default
+pull requests into native merge-commit auto-merge when they target the default
 branch. It runs without checking out PR code and matches the observed head
 commit; GitHub continues enforcing required checks and blocking reviews.
 It enables auto-merge only with the `AUTO_MERGE_TOKEN` secret (a fine-grained

@@ -9,10 +9,11 @@ it stops being true. Keep this file short enough to read every time.
 - Agents share one GitHub account, so authorship cannot tell runs apart. The
   branch name and the PR are the identity.
 - `AUTO_MERGE_TOKEN` is not set, so the auto-merge workflow skips. Run
-  `gh pr merge <n> --squash --auto` yourself. A merge made with the workflow's
+  `gh pr merge <n> --merge --auto` yourself. A merge made with the workflow's
   own token would not start main CI (#299).
-- Squash commits take the PR title as the subject and the PR body as the
-  message. Template clutter ends up in git history; keep the body to prose.
+- PRs land as merge commits, so every commit subject on the branch reaches
+  `main` and semantic-release reads each one. The PR title becomes the merge
+  commit's message; the PR body stays on GitHub.
 - Never `git stash` in a shared checkout: the stash is shared by every
   worktree. Use a WIP commit on your own branch.
 - The owner's November Astra artwork is in [the visual handoff](../docs/design-pass/astra-2026-11-01/README.md). Codex assists imagery/design; Claude continues the active feature and watch PRs. Importing references does not select an icon or renderer.
@@ -37,6 +38,12 @@ it stops being true. Keep this file short enough to read every time.
   `main` (`fastlane/certs_repo.rb`). Never point any tool at `master`.
 - A release fix is proven by the main run reaching TestFlight, not by PR CI.
 
+## Visuals
+
+- Sep 16 shipped a photographic bar the owner loved; #248 swapped it for
+  sprites four days later and it took #316 and a month to get back. Bar
+  renderer changes need the side-by-side and sign-off AGENTS.md asks for.
+
 ## Tests
 
 - UI-test fixtures should wait for a readiness signal, not a fixed delay. The
@@ -45,3 +52,9 @@ it stops being true. Keep this file short enough to read every time.
 - `PlateMathOracleTests` restates the plate objective on its own, in exact
   integer mass. An intended change to solve or quantize ranking must change
   the oracle's key too; a red oracle is not a snapshot to regenerate (#388).
+- The hosted workout accessibility audit can exceed XCTest's deadline in one
+  combined call. Each of the six audit types gets a separate call on that
+  screen, using the same issue handler and assertions.
+- After Exercise Library search, wait for keyboard dismissal and reveal the
+  star. Revealing the star can put Movement under the navigation bar at 375
+  points. Reveal both filter rows after starring before opening their menus.

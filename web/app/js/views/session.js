@@ -1,3 +1,4 @@
+import { equipmentArtKind } from "../plate-art.js";
 // Active-session logger — the core daily screen. Set entry, quality flags,
 // rest timer, autoregulation, body signals, completion + PR detection.
 import * as ui from "../ui.js";
@@ -470,7 +471,7 @@ export async function openSession(id) {
     const subBtn = ui.h("button", { class: "btn sm", style: { display: "none" }, text: "−1:00", onClick: () => { rest.add(-60); paintBar(); } });
     const addBtn = ui.h("button", { class: "btn sm", style: { display: "none" }, text: "+1:00", onClick: () => { rest.add(60); paintBar(); } });
     const skipBtn = ui.h("button", { class: "btn sm ghost", style: { display: "none" }, text: "Skip", onClick: () => { rest.stop(); paintBar(); } });
-    const startBtn = ui.h("button", { class: "btn sm primary", text: "Start workout",
+    const startBtn = ui.h("button", { class: "btn sm primary", text: "Start clock",
       "aria-label": "Start the workout clock for this session", onClick: () => startWorkout() });
     // The undo for starting by accident: back to not started, plan and any
     // logged work intact.
@@ -885,7 +886,8 @@ export async function openSession(id) {
 
     // Loadout visualization — plates for barbell lifts, the rack number for
     // dumbbell lifts. Mirrors native.
-    if (showLoadout && ex && ex.type === "barbell" && s.weightLb > 0) {
+    const equipment = equipmentArtKind(ex, s);
+    if (showLoadout && equipment === "barbell" && s.weightLb > 0) {
       const selectedBar = barFor(se);
       const plateStyle = ex?.movementGroup === "olympic" ? "bumper" : "steel";
       const plateTheme = gymState.value?.plateTheme || "custom";
@@ -907,7 +909,7 @@ export async function openSession(id) {
             ui.pushScreen({ title: `${se.exerciseName} · loaded bar`, onClose: () => inspectionStage?.dispose?.(), build: (screen) => {
               const expanded = barbellSVG(solution, "full", plateStyle, { plateTheme });
               inspectionStage = barbellStage(expanded, { caption: "Exact mirrored stack · counts are per side", emphasis: "expanded" });
-              screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { plateStyle, plateTheme }));
+              screen.append(inspectionStage, loadoutSummary(requestedLb, solution, { inspection: true, plateStyle, plateTheme }));
               const mixed = mixedEquipmentNote(solution); if (mixed) screen.append(mixed);
             } });
           },
@@ -928,8 +930,8 @@ export async function openSession(id) {
       }
       return provenanceRow ? ui.h("div", {}, row, provenanceRow, wrap) : ui.h("div", {}, row, wrap);
     }
-    if (showLoadout && ex && ex.type === "dumbbell" && s.weightLb > 0) {
-      const wrap = ui.h("div", { class: "barbell-wrap" }, dumbbellSVG(s.weightLb, u), ui.h("span", { class: "sub", text: u }));
+    if (showLoadout && equipment === "dumbbell" && s.weightLb > 0) {
+      const wrap = ui.h("div", { class: "barbell-wrap" }, dumbbellSVG(s.weightLb, u));
       return provenanceRow ? ui.h("div", {}, row, provenanceRow, wrap) : ui.h("div", {}, row, wrap);
     }
     return provenanceRow ? ui.h("div", {}, row, provenanceRow) : row;

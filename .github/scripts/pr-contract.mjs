@@ -1,6 +1,6 @@
-// The squash commit takes the PR title as its subject, and semantic-release
-// reads that subject to choose the release. The title is the one thing this
-// required check enforces; the body is free prose.
+// PRs land as merge commits, and the merge commit takes the PR title as its
+// message. The title is the one thing this required check enforces; the body
+// is free prose.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -9,7 +9,7 @@ const TITLE = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\
 export function validatePullRequest(pr) {
   const errors = [];
   if (!TITLE.test(pr.title ?? '')) {
-    errors.push('Use a Conventional Commit title, for example "fix(watch): keep the rest timer running". It becomes the squash subject and sets the release.');
+    errors.push('Use a Conventional Commit title, for example "fix(watch): keep the rest timer running". It becomes the merge commit message.');
   }
   return { errors };
 }
