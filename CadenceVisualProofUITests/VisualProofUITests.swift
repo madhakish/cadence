@@ -1429,6 +1429,66 @@ final class VisualProofUITests: XCTestCase {
                        "the Today mark and the plate button never overlap")
     }
 
+    /// Changing the theme rebuilds the tab tree under `.id(theme)`. A rest
+    /// that was counting down must still be counting when the lifter comes
+    /// back, not an idle Rest button that waits for the next trip through
+    /// the background to remember what it was doing.
+    func test26RestCountdownSurvivesThemeChange() throws {
+        app.buttons["resume-session"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let idleRest = element("session-bottom-bar").buttons
+            .matching(NSPredicate(format: "label BEGINSWITH 'Rest '")).firstMatch
+        XCTAssertTrue(idleRest.waitForExistence(timeout: 5))
+        idleRest.tap()
+        allowHoldNotificationsIfPrompted()
+        let countdown = app.buttons["Edit remaining rest"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 5))
+        let started = try XCTUnwrap(restSeconds(countdown))
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 10))
+        openDisclosure("Appearance & accessibility")
+        let titanium = app.buttons["Titanium"]
+        panUntilHittable(titanium)
+        panIntoView(titanium)
+        titanium.tap()
+        // Saved means Settings reads it back: the row is selected, or the
+        // rebuilt list folded the group and its summary names the new theme.
+        // A missed tap must not pass as a timer that survived.
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            titanium.exists ? titanium.isSelected : self.app.staticTexts["Titanium"].exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed, "Settings shows Titanium as the theme")
+        capture("after-26-theme-changed-settings-iphone")
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 10))
+        app.buttons["resume-session"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let survived = countdown.waitForExistence(timeout: 5)
+        capture("after-26-rest-after-theme-change-iphone")
+        XCTAssertTrue(survived, "the rest countdown survives a theme change (idle Rest button shown: \(idleRest.exists))")
+        let resumed = try XCTUnwrap(restSeconds(countdown))
+        XCTAssertLessThan(resumed, started, "the same rest kept running; it did not restart")
+        let ticked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", countdown.value as? String ?? ""), object: countdown)
+        XCTAssertEqual(XCTWaiter.wait(for: [ticked], timeout: 5), .completed, "the countdown is still ticking")
+        let later = try XCTUnwrap(restSeconds(countdown))
+        XCTAssertLessThan(later, resumed, "the countdown runs down")
+
+        // Leave no rest, notification or Live Activity behind on a shared simulator.
+        app.buttons["Skip rest"].tap()
+        XCTAssertTrue(countdown.waitForNonExistence(timeout: 5))
+    }
+
+    /// The rest countdown's spoken value, "m:ss", in seconds.
+    private func restSeconds(_ countdown: XCUIElement) -> Int? {
+        guard let shown = countdown.value as? String else { return nil }
+        let parts = shown.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return parts[0] * 60 + parts[1]
+    }
+
     /// App palettes are distinct from the ten equipment themes. Retain both
     /// the primary task index and load-entry canvas under every saved palette.
     func test19AppThemeCanvases() {
