@@ -275,16 +275,14 @@ struct HomeView: View {
                 .font(.largeTitle.weight(.black))
                 .fontWidth(.condensed)
                 .accessibilityAddTraits(.isHeader)
-            // Semibold, like the set counts: the audit measured the thinner
-            // weight's anti-aliased strokes against the grain and failed it
-            // intermittently.
-            Text(startedLabel(open))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HeroInk.steel)
+            if !dynamicTypeSize.isAccessibilitySize { sessionStart(open) }
         }
         .padding(.top, 18).padding(.bottom, 10)
         .heroBand(.edge)
         resumeAction(open, title: title)
+        if dynamicTypeSize.isAccessibilitySize {
+            sessionStart(open).padding(.vertical, 8).heroBand(.rule)
+        }
         if let topBar { HeroBarImage(loaded: topBar) }
         ForEach(open.orderedExercises) { entry in
             let name = entry.exercise?.name ?? "Exercise"
@@ -299,6 +297,13 @@ struct HomeView: View {
             .accessibilityHint("Shows exercise history, program cycle, and settings")
             .heroBand(.rule)
         }
+    }
+
+    private func sessionStart(_ open: WorkoutSession) -> some View {
+        // The thinner weight failed the contrast audit against the grain.
+        Text(startedLabel(open))
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(HeroInk.steel)
     }
 
     private func resumeAction(_ open: WorkoutSession, title: String) -> some View {

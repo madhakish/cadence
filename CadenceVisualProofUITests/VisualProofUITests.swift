@@ -386,6 +386,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(plate.waitForExistence(timeout: 5))
         for tab in ["Settings", "History", "Program", "Body", "Today"] {
             app.tabBars.buttons[tab].tap()
+            assertPlateButtonClearsTabs()
             assertScrolledEndClearsPlateButton(tab.lowercased(), button: plate)
         }
         // Today was just scrolled to its end; bring the resume card back.
@@ -496,7 +497,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         XCTAssertTrue(done.isHittable)
         done.tap()
-        XCTAssertTrue(element("set-logged-stamp").waitForExistence(timeout: 2))
+        assertReceiptVisible()
         capture("after-22-session-logged-accessibility-iphone")
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         XCTAssertEqual(done.label, "Done, working set 3 of 3")
@@ -528,6 +529,13 @@ final class VisualProofUITests: XCTestCase {
                 revealRootListRows(warmups + [working], viewport: viewport)
             } else {
                 for _ in 0..<8 where !working.isHittable { app.swipeUp() }
+                // The group can be hittable with its edit button behind the pinned name.
+                let top = app.buttons["exercise-info-Back Squat"].frame.maxY + 8
+                let viewport = CGRect(x: 0, y: top, width: app.windows.firstMatch.frame.width,
+                                      height: element("session-bottom-bar").frame.minY - top)
+                let edit = working.buttons["Edit sets"]
+                revealRootListRows([edit], viewport: viewport)
+                XCTAssertTrue(edit.isHittable)
             }
             capture("after-23-set-plan-expanded\(suffix)-iphone")
             if !suffix.isEmpty { continue }
@@ -588,6 +596,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertFalse(app.buttons["5 minutes"].isSelected)
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
         XCTAssertEqual(duration.value as? String, "5 minutes", "Cancel writes nothing")
+        assertExactDurationEntry(duration)
 
         let sound = app.switches["Completion sound"]
         panIntoView(sound)
@@ -645,14 +654,94 @@ final class VisualProofUITests: XCTestCase {
         let zero = element("duration-zero")
         for _ in 0..<4 where !zero.isHittable { app.swipeUp() }
         XCTAssertTrue(zero.isHittable, "the Off choice is reachable at accessibility sizes")
+        let exact = app.staticTexts["Enter exact duration"]
+        panIntoView(exact)
+        exact.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        for component in ["hours", "minutes", "seconds"] {
+            let field = app.textFields["duration-\(component)"]
+            panUntilHittable(field)
+            XCTAssertGreaterThanOrEqual(field.frame.minX, 0)
+            XCTAssertLessThanOrEqual(field.frame.maxX, app.windows.firstMatch.frame.maxX,
+                                     "Exact-entry fields must fit at accessibility sizes")
+        }
+        capture("duration-exact-entry-accessibility-iphone")
         app.navigationBars.buttons["Cancel"].firstMatch.tap()
     }
 
+    /// #372: presets are shortcuts; every second remains directly editable.
+    private func assertExactDurationEntry(_ duration: XCUIElement) {
+        duration.tap()
+        openDisclosure("Enter exact duration")
+        setDurationField("minutes", to: "1")
+        setDurationField("seconds", to: "37")
+        app.buttons["duration-keyboard-done"].tap()
+        let readout = element("duration-readout")
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds")
+        capture("duration-exact-entry-iphone")
+        app.navigationBars.buttons["Save"].firstMatch.tap()
+        XCTAssertEqual(duration.value as? String, "1 minute, 37 seconds")
+
+        duration.tap()
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds", "Exact seconds survive reopening")
+        app.buttons["Add 15 seconds"].tap()
+        XCTAssertEqual(readout.value as? String, "1 minute, 45 seconds")
+        openDisclosure("Enter exact duration")
+        setDurationField("seconds", to: "37")
+        XCTAssertEqual(readout.value as? String, "1 minute, 37 seconds", "Exact entry can restore a value after stepping")
+
+        setDurationField("hours", to: "1")
+        capture("duration-exact-entry-keyboard-iphone")
+        setDurationField("minutes", to: "0")
+        setDurationField("seconds", to: "1")
+        XCTAssertFalse(app.navigationBars.buttons["Save"].firstMatch.isEnabled, "60:01 cannot be saved")
+        XCTAssertTrue(element("duration-entry-error").exists)
+        setDurationField("seconds", to: "0")
+        XCTAssertTrue(app.navigationBars.buttons["Save"].firstMatch.isEnabled, "60:00 remains valid")
+
+        setDurationField("hours", to: "0")
+        setDurationField("seconds", to: "90")
+        XCTAssertEqual(readout.value as? String, "1 minute, 30 seconds", "Extra seconds normalize through the existing parser")
+        setDurationField("seconds", to: "0")
+        XCTAssertEqual(readout.value as? String, "Off", "Exact zero keeps the caller's zero meaning")
+        app.navigationBars.buttons["Cancel"].firstMatch.tap()
+        XCTAssertEqual(duration.value as? String, "1 minute, 37 seconds", "Cancel discards exact-entry edits too")
+    }
+
+    private func setDurationField(_ component: String, to value: String) {
+        let field = app.textFields["duration-\(component)"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        panUntilHittable(field)
+        let old = field.value as? String ?? ""
+        // Exercise the padded part of the 44 pt target as well as the text.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        guard app.buttons["duration-keyboard-done"].waitForExistence(timeout: 5) else {
+            XCTFail("Tapping the padded \(component) field did not open the number pad")
+            return
+        }
+        // With a software keyboard the number pad, then the floating Done band
+        // above it, covered the fields: you typed blind and taps on the other
+        // fields went nowhere. isHittable ignores that band, so compare frames.
+        let done = app.buttons["duration-keyboard-done"]
+        let revealed = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in field.isHittable && field.frame.maxY <= done.frame.minY },
+            object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [revealed], timeout: 3), .completed,
+                       "The focused \(component) field ends above the keyboard's Done band")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
+        XCTAssertEqual(field.value as? String, value, "Exact-entry typing must replace the complete component")
+    }
+
     private func panUntilHittable(_ target: XCUIElement) {
-        for _ in 0..<24 where !(target.exists && target.isHittable) {
+        // `for … where` filters passes; it never stops, so it re-snapshotted
+        // the hierarchy 24 times per call even once the target was reachable.
+        // At 11 exact-entry fields a run, one bad snapshot ("Activation point
+        // invalid") failed a field that had been hittable for 3 s (#418).
+        var pans = 0
+        while pans < 24 && !(target.exists && target.isHittable) {
             let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
             let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
             start.press(forDuration: 0.01, thenDragTo: end)
+            pans += 1
         }
         XCTAssertTrue(target.isHittable, "\(target) scrolled into reach")
     }
@@ -844,7 +933,7 @@ final class VisualProofUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 3))
         done.tap()
         // The receipt takes Done's slot briefly; the screenshot shows it.
-        XCTAssertTrue(element("set-logged-stamp").waitForExistence(timeout: 2))
+        assertReceiptVisible()
         capture("after-13-session-after-set-iphone")
         XCTAssertTrue(app.staticTexts["SET 3 OF 3"].waitForExistence(timeout: 3))
         XCTAssertTrue(element("set-logged-stamp").waitForNonExistence(timeout: 5), "the receipt lapses on its own")
@@ -1127,8 +1216,11 @@ final class VisualProofUITests: XCTestCase {
             let delta = frame.minY < viewport.minY
                 ? viewport.minY - frame.minY + 4
                 : viewport.maxY - frame.maxY - 4
-            // A drag shorter than the pan threshold becomes a Menu tap.
-            let distance = max(64, min(80, abs(delta)))
+            // A 64 pt drag oscillates across both edges when the group
+            // leaves less than 64 pt of spare room. Aim for the center.
+            let distance = viewport.height - frame.height < 64
+                ? max(28, min(80, abs(viewport.midY - frame.midY)))
+                : max(64, min(80, abs(delta)))
             scrollRootList(by: delta < 0 ? -distance : distance, viewport: suppliedViewport)
         }
         for row in rows {
@@ -1200,11 +1292,19 @@ final class VisualProofUITests: XCTestCase {
         // reveal chased it. Return to the top so it names the Favorites row.
         // At this size that row starts below the fold and is not built yet;
         // the reveal scrolls down in short steps and asserts it exists.
-        for _ in 0..<6 where !search.isHittable { app.swipeDown() }
+        for _ in 0..<12 where !search.exists || !search.isHittable {
+            app.swipeDown(velocity: .fast)
+        }
         XCTAssertTrue(search.isHittable)
         let favorite = app.cells.containing(.button, identifier: "Remove Back Squat from Favorites").firstMatch
         revealRootListRows([favorite])
         capture("favorites-accessibility-iphone")
+        let title = app.staticTexts["Favorites"].firstMatch
+        if title.exists {
+            XCTAssertLessThanOrEqual(title.frame.maxY, favorite.frame.minY + 1,
+                                     "The Favorites header covers the first exercise")
+        }
+        XCTAssertTrue(favorite.buttons["Remove Back Squat from Favorites"].firstMatch.isHittable)
     }
 
     func test18DP1CalculatorStates() {
@@ -1370,6 +1470,7 @@ final class VisualProofUITests: XCTestCase {
     func test24TodayTabReturnsToLiveWorkout() {
         let today = app.tabBars.buttons["Today"]
         XCTAssertTrue(today.waitForExistence(timeout: 5))
+        assertPlateButtonClearsTabs()
         capture("after-24-tab-bar-today-iphone")
 
         app.tabBars.buttons["Program"].tap()
@@ -1423,10 +1524,131 @@ final class VisualProofUITests: XCTestCase {
         let today = app.tabBars.buttons["Today"]
         XCTAssertTrue(today.waitForExistence(timeout: 5))
         capture("after-25-tab-bar-accessibility-iphone")
+        let resume = app.buttons["resume-session"]
+        assertOnFirstScreen(resume)
+        XCTAssertLessThanOrEqual(resume.frame.maxY, rootListViewport.maxY,
+                                 "Resume must fit above the calculator band before scrolling")
         XCTAssertGreaterThanOrEqual(today.frame.height, 44)
         XCTAssertGreaterThanOrEqual(today.frame.width, 44)
         XCTAssertFalse(today.frame.intersects(app.buttons["Plate calculator"].frame),
                        "the Today mark and the plate button never overlap")
+        assertPlateButtonClearsTabs()
+    }
+
+    func test26BodyHistoryAndSettingsAtAccessibilityTextSize() {
+        app.terminate()
+        app.launchArguments[app.launchArguments.count - 1] = "UICTContentSizeCategoryAccessibilityXXXL"
+        app.launchArguments.append("--body-proof")
+        app.launch()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+
+        app.tabBars.buttons["Body"].tap()
+        let weight = element("latest-bodyweight")
+        revealRootListRows([weight])
+        XCTAssertTrue(weight.label.contains("181.5") && weight.label.contains("16.5"), weight.label)
+        capture("after-26-body-accessibility-iphone")
+        let log = app.buttons["Log weight"]
+        revealRootListRows([log])
+        log.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(cancel.isHittable)
+        capture("after-26-weight-entry-accessibility-iphone")
+        cancel.tap()
+
+        app.tabBars.buttons["History"].tap()
+        // The picker and list inherit history-screen. Check the button's
+        // spoken label, including the selected mode.
+        assertOnFirstScreen(app.buttons["View, Rotations"])
+        assertPlateButtonClearsTabs()
+        capture("after-26-history-accessibility-iphone")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 5))
+        assertPlateButtonClearsTabs()
+        capture("after-26-settings-accessibility-iphone")
+    }
+
+    private func assertReceiptVisible(file: StaticString = #filePath, line: UInt = #line) {
+        // The receipt lasts 2.4 s from the tap. Check immediately on return
+        // from tap() before XCTest adds a second for its first scheduled probe.
+        let receipt = element("set-logged-stamp")
+        XCTAssertTrue(receipt.exists || receipt.waitForExistence(timeout: 2), file: file, line: line)
+    }
+
+    private func assertPlateButtonClearsTabs() {
+        let plate = app.buttons["Plate calculator"]
+        XCTAssertTrue(plate.isHittable)
+        XCTAssertGreaterThanOrEqual(plate.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(plate.frame.height, 44)
+        for tab in app.tabBars.buttons.allElementsBoundByIndex {
+            XCTAssertFalse(tab.frame.intersects(plate.frame),
+                           "Calculator \(plate.frame) overlaps \(tab.label) \(tab.frame)")
+        }
+    }
+
+    /// Changing the theme rebuilds the tab tree under `.id(theme)`. A rest
+    /// that was counting down must still be counting when the lifter comes
+    /// back, not an idle Rest button that waits for the next trip through
+    /// the background to remember what it was doing.
+    func test27RestCountdownSurvivesThemeChange() throws {
+        app.buttons["resume-session"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let idleRest = element("session-bottom-bar").buttons
+            .matching(NSPredicate(format: "label BEGINSWITH 'Rest '")).firstMatch
+        XCTAssertTrue(idleRest.waitForExistence(timeout: 5))
+        idleRest.tap()
+        allowHoldNotificationsIfPrompted()
+        let countdown = app.buttons["Edit remaining rest"]
+        XCTAssertTrue(countdown.waitForExistence(timeout: 5))
+        let started = try XCTUnwrap(restSeconds(countdown))
+
+        // The logger is a full-screen cover with no tab bar; Back keeps the
+        // open session and its rest, as a lifter leaving it would.
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 10))
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 10))
+        openDisclosure("Appearance & accessibility")
+        let titanium = app.buttons["Titanium"]
+        panUntilHittable(titanium)
+        panIntoView(titanium)
+        titanium.tap()
+        // Saved means Settings reads it back: the row is selected, or the
+        // rebuilt list folded the group and its summary names the new theme.
+        // A missed tap must not pass as a timer that survived.
+        let saved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            titanium.exists ? titanium.isSelected : self.app.staticTexts["Titanium"].exists
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [saved], timeout: 10), .completed, "Settings shows Titanium as the theme")
+        capture("after-27-theme-changed-settings-iphone")
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(element("home-screen").waitForExistence(timeout: 10))
+        app.buttons["resume-session"].tap()
+        XCTAssertTrue(element("active-session-screen").waitForExistence(timeout: 8))
+        let survived = countdown.waitForExistence(timeout: 5)
+        capture("after-27-rest-after-theme-change-iphone")
+        // [INV-THEME-CHANGE-KEEPS-TIMERS]
+        XCTAssertTrue(survived, "the rest countdown survives a theme change (idle Rest button shown: \(idleRest.exists))")
+        let resumed = try XCTUnwrap(restSeconds(countdown))
+        XCTAssertLessThan(resumed, started, "the same rest kept running; it did not restart")
+        let ticked = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value != %@", countdown.value as? String ?? ""), object: countdown)
+        XCTAssertEqual(XCTWaiter.wait(for: [ticked], timeout: 5), .completed, "the countdown is still ticking")
+        let later = try XCTUnwrap(restSeconds(countdown))
+        XCTAssertLessThan(later, resumed, "the countdown runs down")
+
+        // Leave no rest, notification or Live Activity behind on a shared simulator.
+        app.buttons["Skip rest"].tap()
+        XCTAssertTrue(countdown.waitForNonExistence(timeout: 5))
+    }
+
+    /// The rest countdown's spoken value, "m:ss", in seconds.
+    private func restSeconds(_ countdown: XCUIElement) -> Int? {
+        guard let shown = countdown.value as? String else { return nil }
+        let parts = shown.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        return parts[0] * 60 + parts[1]
     }
 
     /// App palettes are distinct from the ten equipment themes. Retain both
@@ -1449,10 +1671,12 @@ final class VisualProofUITests: XCTestCase {
             app.buttons["Plate calculator"].tap()
             let target = app.textFields["plate-target"]
             XCTAssertTrue(target.waitForExistence(timeout: 10))
+            XCTAssertTrue(target.isHittable)
             target.tap()
-            target.typeText("139")
             let done = app.buttons["plate-target-done"]
             XCTAssertTrue(done.waitForExistence(timeout: 10))
+            target.typeText("139")
+            XCTAssertTrue(done.isHittable)
             done.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
             capture("after-19-app-theme-\(theme)-calculator-iphone")
