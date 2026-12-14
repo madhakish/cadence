@@ -164,14 +164,17 @@ enum ProgramSession {
             let blockLoads = prescription.blocks.map {
                 neat($0.weightLb, exercise, isMain: exactLoad, phase: phase)
             }
-            let topPreparationLoad = blockLoads.max() ?? weightLb
+            // When the method opens with a prescribed ramp, build up to its
+            // first rung. Warming up to the top set can overshoot that opener.
+            let preparationLoad = (prescription.blocks.first?.kind == .ramp
+                ? blockLoads.first : blockLoads.max()) ?? weightLb
             if exercise.type == .barbell && resolvedWarmup != .none {
                 let fullRamp = WarmupRamp.ramp(
-                    workingLb: topPreparationLoad, barLb: barLb,
+                    workingLb: preparationLoad, barLb: barLb,
                     roundingLb: program.roundingLb,
                     includeEmptyBar: includesEmptyBarWarmup(for: exercise)
                 )
-                let achievedRamp = achievableWarmups(fullRamp, workingLb: topPreparationLoad,
+                let achievedRamp = achievableWarmups(fullRamp, workingLb: preparationLoad,
                                                      gym: defaultGym, bar: selectedBar, exercise: exercise)
                 let ramp = resolvedWarmup == .short ? Array(achievedRamp.suffix(2)) : achievedRamp
                 for wu in ramp {
@@ -182,7 +185,7 @@ enum ProgramSession {
                     so += 1
                 }
             } else if exercise.type == .dumbbell && resolvedWarmup != .none {
-                let fullRamp = WarmupRamp.dumbbellRamp(workingLb: topPreparationLoad, roundingLb: loadStep)
+                let fullRamp = WarmupRamp.dumbbellRamp(workingLb: preparationLoad, roundingLb: loadStep)
                 let ramp = resolvedWarmup == .short ? Array(fullRamp.suffix(2)) : fullRamp
                 for wu in ramp {
                     insertSet(entry, order: so, weight: wu.weightLb, reps: wu.reps, warmup: true,
@@ -531,6 +534,18 @@ enum ProgramSession {
                                  gym: Gym?, bar: Bar, stepLb: Double,
                                  phase: CyclePhase? = nil) -> Double {
         guard exercise?.type == .barbell, weightLb > 0 else { return weightLb }
+        let plates = PlateMath.stationPlates(
+            preference: exercise?.stationDenomination,
+            gymPlates: gym?.availablePlates ?? Plate.allStandard
+        )
+        let collarLb = gym?.collarWeightLb ?? 0
+        let policy = gym?.loadingPolicy ?? .closest
+        // A directional or exact policy constrains the original strategy target.
+        // Rounding first could turn a 132 lb ceiling into a 135 lb prescription.
+        if policy != .closest {
+            return PlateMath.solve(targetLb: weightLb, bar: bar, plates: plates,
+                                   collarLb: collarLb, policy: policy).loadout.totalLb
+        }
         let rounded = neatWeight(weightLb, isBarbell: true, isMain: isMain,
                                  barLb: bar.lb, stepLb: stepLb)
         // Quantize BEFORE solving (epic #155 Stage 3), but only a target that
@@ -546,22 +561,11 @@ enum ProgramSession {
         let onStep = stepLb > 0
             && abs(rounded / stepLb - (rounded / stepLb).rounded()) < 1e-9
         let quantized = onStep ? rounded : PlateMath.quantize(
-            targetLb: rounded, bar: bar,
-            plates: PlateMath.stationPlates(
-                preference: exercise?.stationDenomination,
-                gymPlates: gym?.availablePlates ?? Plate.allStandard
-            ),
-            collarLb: gym?.collarWeightLb ?? 0,
+            targetLb: rounded, bar: bar, plates: plates, collarLb: collarLb,
             options: .workingSet(bias: phase == .deload ? .down : .up)
         )
         let options = PlateMath.prescriptionOptions(
-            targetLb: quantized, bar: bar,
-            plates: PlateMath.stationPlates(
-                preference: exercise?.stationDenomination,
-                gymPlates: gym?.availablePlates ?? Plate.allStandard
-            ),
-            collarLb: gym?.collarWeightLb ?? 0,
-            policy: gym?.loadingPolicy ?? .closest,
+            targetLb: quantized, bar: bar, plates: plates, collarLb: collarLb,
             preferOverOnTie: phase == .volume
         )
         // The chosen stack's physical mass is the achievable prescription.
@@ -577,23 +581,21 @@ enum ProgramSession {
     /// extra warmup equal to the working weight.
     static func achievableWarmups(_ ramp: [WarmupSet], workingLb: Double,
                                   gym: Gym?, bar: Bar, exercise: Exercise? = nil) -> [WarmupSet] {
+        let rackPlates = PlateMath.stationPlates(
+            preference: exercise?.stationDenomination,
+            gymPlates: gym?.availablePlates ?? Plate.allStandard
+        )
+        let collarLb = gym?.collarWeightLb ?? 0
+        let policy = gym?.loadingPolicy ?? .closest
         var seen: Set<Double> = []
         return ramp.compactMap { warmup in
-            // Ramp rungs are approximate by definition, so they snap to
-            // large-plate loads first (epic #155 Stage 3): nobody builds a
-            // 130 lb warmup out of 25s, 10s and a change plate.
-            let rackPlates = PlateMath.stationPlates(
-                preference: exercise?.stationDenomination,
-                gymPlates: gym?.availablePlates ?? Plate.allStandard
-            )
-            let target = PlateMath.quantize(
+            let target = policy == .closest ? PlateMath.quantize(
                 targetLb: warmup.weightLb, bar: bar, plates: rackPlates,
-                collarLb: gym?.collarWeightLb ?? 0, options: .warmup
-            )
+                collarLb: collarLb, options: .warmup
+            ) : warmup.weightLb
             let solution = PlateMath.solve(
                 targetLb: target, bar: bar, plates: rackPlates,
-                collarLb: gym?.collarWeightLb ?? 0,
-                policy: gym?.loadingPolicy ?? .closest
+                collarLb: collarLb, policy: policy
             )
             let stored = PlateMath.storedPrescription(
                 targetLb: target, achievedLb: solution.loadout.totalLb,
@@ -654,5 +656,111 @@ enum ProgramSession {
         let descriptor = FetchDescriptor<Exercise>(predicate: #Predicate { $0.name == name })
         guard let exercise = try context.fetch(descriptor).first else { throw BuildError.missingExercise(name) }
         return exercise
+    }
+}
+
+// MARK: - Warmups in an active session
+
+/// Keep the editable prescription and its equipment illustration on the same
+/// bar context without discarding status/quality already logged on matching
+/// warmup rows.
+func synchronizeWarmups(_ entry: SessionExercise, workingLb overrideWorkingLb: Double? = nil,
+                                bar: Bar, gym: Gym?, rebuildingForNewEquipment: Bool = false,
+                                enteredUnit: WeightUnit, context: ModelContext) {
+    let firstWorkingSet = entry.orderedSets.first { !$0.isWarmup }
+    // A ramped prescription records its top weight on the exercise. Warmups
+    // lead into the first prescribed set, including any edits to that row.
+    let preparationLb = firstWorkingSet?.prescriptionBlock == .ramp
+        ? firstWorkingSet?.weightLb : entry.plannedWeightLb
+    guard let exercise = entry.exercise,
+          let workingLb = overrideWorkingLb ?? preparationLb ?? firstWorkingSet?.weightLb,
+          workingLb > 0 else { return }
+    let existing = entry.orderedSets.filter(\.isWarmup)
+    // Work already COMPLETED earlier in the session on this movement with
+    // this implement trims the ramp below it (issue #64) — but only while
+    // every warmup here is still planned: once one is resolved the ramp is
+    // the lifter's record and only its weights refresh. Mirrors web.
+    let priorWorkLb: Double? = {
+        guard !existing.contains(where: { $0.status != .planned }), let session = entry.session else { return nil }
+        return WarmupRamp.priorWorkLb(order: entry.order, movementGroup: exercise.movementGroup,
+                                      exerciseType: exercise.typeRaw, in: sessionWork(session))
+    }()
+    var desired: [WarmupSet]
+    if exercise.type == .barbell {
+        desired = ProgramSession.achievableWarmups(
+            WarmupRamp.ramp(workingLb: workingLb, barLb: bar.lb,
+                            roundingLb: ProgramEngine.defaultRoundingLb,
+                            includeEmptyBar: ProgramSession.includesEmptyBarWarmup(for: exercise),
+                            priorWorkLb: priorWorkLb),
+            workingLb: workingLb, gym: gym, bar: bar, exercise: exercise)
+    } else if exercise.type == .dumbbell && entry.programRole == LiftRole.main.rawValue {
+        desired = WarmupRamp.dumbbellRamp(workingLb: workingLb,
+                                          roundingLb: ProgramEngine.loadStep(
+                                            programRoundingLb: ProgramEngine.defaultRoundingLb,
+                                            exerciseType: exercise.typeRaw))
+    } else {
+        return
+    }
+    // A programmed entry was built under a resolved warmup policy — full
+    // ramp, two bridging sets for a complementary lift, or none — possibly
+    // refined by the user's own row edits. Resync refreshes the warmup
+    // WEIGHTS for the new bar/gym/working weight without changing how many
+    // warmups the plan owns (suffix keeps the steps nearest the working
+    // weight); it must never re-inflate a deliberately short — or deliberately
+    // EMPTY — ramp: a programmed entry with zero warmups keeps zero, matching
+    // web. Manually added exercises still grow a full ramp as before.
+    //
+    // An EQUIPMENT-changing swap is the exception: the old ramp described a
+    // different implement, so its length carries no intent about the new one,
+    // and a lift that had no ramp at all (a machine or band slot) must be able
+    // to gain one when it becomes a barbell.
+    if entry.programRole != nil, !rebuildingForNewEquipment {
+        desired = Array(desired.suffix(existing.count))
+    }
+    var rebuilt: [SetEntry] = []
+    for (index, target) in desired.enumerated() {
+        if index < existing.count {
+            // Resync refreshes rows still PLANNED; a completed or skipped
+            // warmup is the athlete's performed record and its weight/reps
+            // are never reinterpreted against new equipment.
+            if existing[index].status == .planned {
+                existing[index].weightLb = target.weightLb
+                existing[index].reps = target.reps
+            }
+            rebuilt.append(existing[index])
+        } else {
+            let set = SetEntry(order: index, weightLb: target.weightLb, reps: target.reps,
+                               isWarmup: true, enteredUnit: enteredUnit,
+                               loadBasis: exercise.loadBasis,
+                               implementCount: exercise.resolvedImplementCount,
+                               targetWeightLb: target.weightLb,
+                               plannedWeightLb: target.weightLb,
+                               plannedReps: target.reps,
+                               prescriptionBlock: .warmup)
+            context.insert(set)
+            rebuilt.append(set)
+        }
+    }
+    if existing.count > desired.count {
+        // Only surplus PLANNED rows are dropped; performed rows survive the
+        // shrink — deleting logged work is never a resync's job.
+        for set in existing.dropFirst(desired.count) {
+            if set.status == .planned { context.delete(set) } else { rebuilt.append(set) }
+        }
+    }
+    let working = entry.orderedSets.filter { !$0.isWarmup }
+    entry.sets = rebuilt + working
+    for (index, set) in entry.sets.enumerated() { set.order = index }
+}
+
+/// What each entry has already lifted, in the shape `WarmupRamp.priorWorkLb`
+/// reads: completed working loads only — planned and skipped sets, and
+/// warmups, prepared nobody. Mirrors web `sessionWork`.
+private func sessionWork(_ session: WorkoutSession) -> [WarmupRamp.SessionWork] {
+    session.orderedExercises.map { entry in
+        WarmupRamp.SessionWork(order: entry.order,
+                               movementGroup: entry.exercise?.movementGroup ?? "",
+                               exerciseType: entry.exercise?.typeRaw ?? "",
+                               completedWorkLbs: entry.workingSets.map(\.weightLb))
     }
 }

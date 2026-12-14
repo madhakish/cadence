@@ -427,8 +427,9 @@ Native validation is change-aware behind that aggregate:
   beside it, a separate job builds the watch scheme for watchOS Simulator and
   runs the watch UI smoke tests, keeping their result bundle;
 - the same native paths require focused iPhone interaction tests for next-lift
-  advancement, plank timing, set-layout stability, and accessible calculator
-  input. All four must execute with zero skips; result bundles survive failures;
+  advancement, plank timing, set-layout stability, accessible calculator
+  input, and a rest countdown that survives a theme change. All five must
+  execute with zero skips; result bundles survive failures;
 - production services compiled into the hostless test target must trigger that
   suite independently; classifier tests derive their path list from project.yml;
 - the same pinned conventional-commit analyzer used by semantic-release plans

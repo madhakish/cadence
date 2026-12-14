@@ -181,7 +181,7 @@ struct BarbellStageView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.primary)
-                .accessibilityLabel("Inspect loaded bar and explode plates")
+                .accessibilityLabel(solution.loadout.perSide.isEmpty ? "Inspect bar" : "Inspect loaded bar and explode plates")
                 .accessibilityIdentifier("expand-loaded-bar")
             } else {
                 BarbellView(solution: solution, plateStyle: plateStyle, plateTheme: plateTheme, presentation: .fullBar)
@@ -206,6 +206,14 @@ struct BarbellInspectionView: View {
     var plateTheme: PlateThemeID = .custom
     @State private var exploded = false
 
+    private var hasPlates: Bool { !solution.loadout.perSide.isEmpty }
+
+    private var inspectionHint: String {
+        exploded
+            ? "The near sleeve's plates are slid out. Both sides are mirrored. Tap to assemble."
+            : "The whole loaded bar. Tap to slide the plates out and inspect each one."
+    }
+
     var body: some View {
         let scene = BarbellScene(loadout: solution.loadout, style: plateStyle, exploded: exploded, theme: plateTheme)
         let layout = BarbellInspector.layout(loadout: solution.loadout, style: plateStyle, explode: exploded ? 1 : 0, theme: plateTheme)
@@ -214,7 +222,7 @@ struct BarbellInspectionView: View {
         // the plates or forces the camera back until enlarged captions overlap.
         let reference = PhotographicBar.referenceSize
         VStack(alignment: .leading, spacing: 12) {
-            Color.clear
+            let artwork = Color.clear
                 .aspectRatio(reference.width / reference.height, contentMode: .fit)
                 .frame(height: exploded ? 300 * captionScale : nil)
                 .frame(maxWidth: .infinity)
@@ -228,26 +236,36 @@ struct BarbellInspectionView: View {
                                 .frame(width: width, height: proxy.size.height)
                                 .contentShape(Rectangle())
                                 .onTapGesture { toggle() }
+                                .allowsHitTesting(hasPlates)
                         }
                         .scrollDisabled(!exploded || width <= proxy.size.width)
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
-            .accessibilityIdentifier("barbell-inspection-artwork")
-            .accessibilityLabel("\(exploded ? "Exploded" : "Assembled") bar, \(Weight.both(lb: solution.loadout.totalLb))")
-            .accessibilityHint(exploded ? "The near sleeve's plates are slid out; both sides are mirrored. Tap to assemble." : "The whole loaded bar. Tap to slide the plates out and inspect each one.")
-            .accessibilityChildren { BarbellView.plateChildren(scene: scene, loadout: solution.loadout, exactDenominations: true) }
-            Button(action: toggle) {
-                Label(exploded ? "Assemble bar" : "Explode plates",
-                      systemImage: exploded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                    .font(.callout.bold())
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
+            if hasPlates {
+                artwork
+                    .accessibilityIdentifier("barbell-inspection-artwork")
+                    .accessibilityLabel("\(exploded ? "Exploded" : "Assembled") bar, \(Weight.both(lb: solution.loadout.totalLb))")
+                    .accessibilityHint(inspectionHint)
+                    .accessibilityChildren { BarbellView.plateChildren(scene: scene, loadout: solution.loadout, exactDenominations: true) }
+                Button(action: toggle) {
+                    Label(exploded ? "Assemble bar" : "Explode plates",
+                          systemImage: exploded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.callout.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
                 .buttonStyle(.plain)
                 .accessibilityLabel(exploded ? "Assemble bar" : "Explode plates")
                 .accessibilityValue(exploded ? "Exploded" : "Assembled")
                 .accessibilityIdentifier("barbell-explode-toggle")
+            } else {
+                artwork
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityIdentifier("barbell-inspection-artwork")
+                    .accessibilityLabel("Assembled bar, \(Weight.both(lb: solution.loadout.totalLb))")
+                    .accessibilityAddTraits(.isImage)
+            }
             if !solution.satisfiesPolicy {
                 Label("Closest available · policy not exact", systemImage: "exclamationmark.triangle")
                     .foregroundStyle(Theme.warn)

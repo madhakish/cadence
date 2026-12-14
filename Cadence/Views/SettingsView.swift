@@ -1912,17 +1912,22 @@ private struct ExercisePickerSheetView: View {
 /// A settings group's collapsed face: what it is, and the one value that says
 /// where it stands. Web twin: `details.settings-group > summary`.
 private struct SettingsGroupLabel: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let title: String
     var value: String? = nil
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.headline)
-            Spacer()
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        layout {
+            Text(title).font(.display(.headline))
+            if !dynamicTypeSize.isAccessibilitySize { Spacer() }
             if let value {
                 Text(value).font(.subheadline).foregroundStyle(.secondary)
             }
         }
-        .frame(minHeight: Theme.bigTap - 16)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, minHeight: Theme.bigTap - 16, alignment: .leading)
     }
 }
