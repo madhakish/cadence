@@ -1,13 +1,16 @@
 name: Auto-merge
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
 
 # The merge must not be made with the workflow token: GitHub starts no
 # workflow for its events, so a merge it performs never reaches the main push
 # run of ci.yml (releases, Pages, TestFlight) (#299). AUTO_MERGE_TOKEN is a
 # fine-grained token or GitHub App token with contents and pull-request write.
+# GitHub blocks pull_request_target in public repositories by default, which
+# made every run a startup failure from 2026-12-05. On pull_request,
+# Dependabot runs see only Dependabot secrets, so the token lives there too.
 permissions: {}
 
 concurrency:
