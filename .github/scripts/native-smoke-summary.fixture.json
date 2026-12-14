@@ -12,7 +12,7 @@
       },
       "expectedFailures": 0,
       "failedTests": 0,
-      "passedTests": 4,
+      "passedTests": 5,
       "skippedTests": 0,
       "testPlanConfiguration": {
         "configurationId": "1",
@@ -24,7 +24,7 @@
   "expectedFailures": 0,
   "failedTests": 0,
   "finishTime": 1789867301.91,
-  "passedTests": 4,
+  "passedTests": 5,
   "result": "Passed",
   "skippedTests": 0,
   "startTime": 1789866895.351,
@@ -32,5 +32,5 @@
   "testFailures": [],
   "title": "Test - CadenceVisualProof",
   "topInsights": [],
-  "totalTestCount": 4
+  "totalTestCount": 5
 }
