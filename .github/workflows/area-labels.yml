@@ -2,7 +2,7 @@ name: Area labels
 
 # Write access is used only for metadata. Never check out or execute PR code.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
 
@@ -17,6 +17,9 @@ concurrency:
 
 jobs:
   labels:
+    # A fork's run gets a read-only token that the permissions block cannot
+    # raise, so the labeler could only fail there. Dependabot's run it can.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

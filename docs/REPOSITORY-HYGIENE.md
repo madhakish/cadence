@@ -42,8 +42,10 @@ does not fetch external links.
 
 ## Area labels
 
-`Area labels` reads its configuration from the trusted base branch using
-`pull_request_target` and never checks out or runs PR code. Labels are for
+`Area labels` runs on `pull_request` for same-repository PRs, reads its
+configuration from the base commit and never checks out or runs PR code.
+GitHub blocks `pull_request_target` in public repositories by default, and a
+fork's run gets a read-only token, so fork PRs go unlabeled. Labels are for
 navigation only; they grant no ownership and choose no tests. The CI path
 classifier remains authoritative.
 

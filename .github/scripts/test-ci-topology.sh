@@ -324,6 +324,14 @@ assert_job_contains enable 'GH_TOKEN: ${{ env.AUTO_MERGE_TOKEN }}'
 assert_job_not_contains enable 'github.token'
 assert_workflow_contains "permissions: {}"
 
+# GitHub blocks pull_request_target in public repositories by default, so a
+# workflow on it never starts: Auto-merge and Area labels failed to start on
+# every PR from 2026-12-05 until they moved to pull_request.
+if grep -nE '^[[:space:]]*pull_request_target:' .github/workflows/*.yml; then
+  echo "use pull_request: GitHub blocks pull_request_target in public repositories" >&2
+  exit 1
+fi
+
 # Every job has a timeout, and every action is pinned to a full commit SHA
 # with its version in a comment.
 ruby -ryaml -e '
