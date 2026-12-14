@@ -13,8 +13,9 @@ struct RootView: View {
     @Query private var gyms: [Gym]
     @State private var showPlateCalc = false
     @State private var showGymTag = false
-    @State private var restTimer = RestTimer()
-    @State private var workoutClock = WorkoutClock()
+    /// Owned by ThemedRoot, above the theme refresh. The watch adoption and
+    /// the foreground reconcile below drive the same instance the logger shows.
+    @Environment(RestTimer.self) private var restTimer
     @State private var pendingSessionID: String?
     @State private var pendingSignals = false
     @Query(filter: #Predicate<WorkoutSession> { !$0.isCompleted })
@@ -23,40 +24,41 @@ struct RootView: View {
     /// starts at the top, without HomeView growing a path model for it.
     @State private var todayRoot = 0
 
-    var body: some View {
+    // A tab's safe area includes the actual tab bar, including its bottom
+    // margin on phones without a home indicator. Its lists reserve 72 pt.
+    private func tabPage(_ content: some View) -> some View {
         ZStack(alignment: .bottomTrailing) {
-            tabs
-
-            // Plate math is one tap from anywhere. Non-negotiable. The button
-            // floats in a band each tab's root list and the active session
-            // reserve (see plateCalculatorClearance), so it never covers a
-            // control.
+            content
             Button {
                 showPlateCalc = true
             } label: {
                 Image(systemName: "circle.circle.fill")
-                    .font(.title)
+                    .resizable().scaledToFit()
+                    .frame(width: 30, height: 30)
                     .frame(width: Theme.bigTap, height: Theme.bigTap)
                     .background(Theme.accent, in: Circle())
                     .foregroundStyle(Theme.onAccent)
+                    .contentShape(Circle())
             }
             .padding(.trailing, 16)
-            .padding(.bottom, 64)
+            .padding(.bottom, (Theme.plateButtonClearance - Theme.bigTap) / 2)
             .accessibilityLabel("Plate calculator")
             .accessibilityIdentifier("plate-calculator-button")
         }
+    }
+
+    var body: some View {
+        tabs
         .sheet(isPresented: $showPlateCalc) {
             NavigationStack { PlateCalculatorView() }
         }
         .fullScreenCover(isPresented: $showGymTag) {
             GymCardView(gym: gyms.first { $0.isDefault } ?? gyms.first)
         }
-        .environment(restTimer)
         .onReceive(NotificationCenter.default.publisher(for: .watchRestChanged)) { note in
             guard let change = note.object as? RestTimer.Change else { return }
             restTimer.adopt(change.state, exerciseName: change.exerciseName)
         }
-        .environment(workoutClock)
         .task {
             await NotificationService.cancelOrphanedHoldAlerts()
             openPendingGymTagIfNeeded()
@@ -110,28 +112,28 @@ struct RootView: View {
     @ViewBuilder private var tabs: some View {
         if #available(iOS 18.0, *) {
             TabView(selection: tabSelection) {
-                Tab("Program", systemImage: "list.bullet.clipboard", value: 1) { ProgramOverviewView() }
-                Tab("History", systemImage: "calendar", value: 2) { HistoryView() }
-                Tab(value: 0) { today } label: { Label("Today", image: "FocusTab") }
+                Tab("Program", systemImage: "list.bullet.clipboard", value: 1) { tabPage(ProgramOverviewView()) }
+                Tab("History", systemImage: "calendar", value: 2) { tabPage(HistoryView()) }
+                Tab(value: 0) { tabPage(today) } label: { Label("Today", image: "FocusTab") }
                     .accessibilityHint("Returns to today's workout")
-                Tab("Body", systemImage: "scalemass", value: 3) { BodyView(pendingSignals: $pendingSignals) }
-                Tab("Settings", systemImage: "gearshape", value: 4) { SettingsView() }
+                Tab("Body", systemImage: "scalemass", value: 3) { tabPage(BodyView(pendingSignals: $pendingSignals)) }
+                Tab("Settings", systemImage: "gearshape", value: 4) { tabPage(SettingsView()) }
             }
         } else {
             TabView(selection: tabSelection) {
-                ProgramOverviewView()
+                tabPage(ProgramOverviewView())
                     .tabItem { Label("Program", systemImage: "list.bullet.clipboard") }
                     .tag(1)
-                HistoryView()
+                tabPage(HistoryView())
                     .tabItem { Label("History", systemImage: "calendar") }
                     .tag(2)
-                today
+                tabPage(today)
                     .tabItem { Label("Today", image: "FocusTab") }
                     .tag(0)
-                BodyView(pendingSignals: $pendingSignals)
+                tabPage(BodyView(pendingSignals: $pendingSignals))
                     .tabItem { Label("Body", systemImage: "scalemass") }
                     .tag(3)
-                SettingsView()
+                tabPage(SettingsView())
                     .tabItem { Label("Settings", systemImage: "gearshape") }
                     .tag(4)
             }

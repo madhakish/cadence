@@ -33,6 +33,18 @@ struct ExerciseBrowser: View {
     var availableOnly = false
     var onSelect: ((Exercise) -> Void)? = nil
 
+    // A plain List pins section headers over the first lift at large sizes.
+    // Keep the VoiceOver heading and let it scroll with its group.
+    private func groupHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.display(.headline))
+            .foregroundStyle(.secondary)
+            .padding(.top, 8)
+            .accessibilityAddTraits(.isHeader)
+            .listRowBackground(Theme.background)
+            .listRowSeparator(.hidden)
+    }
+
     private var isFiltering: Bool {
         !search.isEmpty || movementFilter != nil || typeFilter != nil
     }
@@ -147,7 +159,8 @@ struct ExerciseBrowser: View {
                 }
             } else {
                 let favorites = visible.filter(\.isFavorite)
-                Section("Favorites") {
+                Section {
+                    groupHeading("Favorites")
                     if favorites.isEmpty {
                         Text(exercises.contains(where: \.isFavorite) ? "No favorites match these filters." : "Star a lift to keep it here.")
                             .foregroundStyle(.secondary)
@@ -158,7 +171,8 @@ struct ExerciseBrowser: View {
                 .accessibilityIdentifier("exercise-favorites")
                 let recent = recentExercises(in: visible)
                 if !recent.isEmpty {
-                    Section("Recent") {
+                    Section {
+                        groupHeading("Recent")
                         ForEach(recent) { exercise in row(exercise) }
                     }
                 }

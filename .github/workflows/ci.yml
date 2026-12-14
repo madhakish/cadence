@@ -580,7 +580,7 @@ jobs:
     needs: [changes, core-tests, web-tests]
     if: needs.changes.outputs.native == 'true'
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -629,7 +629,8 @@ jobs:
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test10PlankCountdownAndLog
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test13SetCompletionKeepsDominantBlockStill
           -only-testing:CadenceVisualProofUITests/VisualProofUITests/test14CalculatorTargetAtAccessibilityTextSize
-      - name: Require all four interaction tests to execute
+          -only-testing:CadenceVisualProofUITests/VisualProofUITests/test27RestCountdownSurvivesThemeChange
+      - name: Require all five interaction tests to execute
         if: always()
         run: |
           xcrun xcresulttool get test-results summary --path build/NativeSmoke.xcresult > build/native-smoke-summary.json

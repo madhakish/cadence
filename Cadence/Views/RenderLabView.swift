@@ -80,6 +80,7 @@ enum RenderLab {
             item("21-hero-135-lbColourBumpers", load(.bar45lb, [lb(45)]), .lbColourBumpers, .hero),
             item("22-hero-136-lightweight-collars", load(.bar45lb, [lb(45)], collar: 1), .lbColourBumpers, .hero),
             item("23-blowup-collared-mixed", collaredMixed, .custom, .blowup, style: .bumper),
+            item("24-blowup-collared-steel", collaredMixed, .custom, .blowup, style: .steel),
         ]
     }
 }
@@ -195,6 +196,19 @@ struct RenderLabView: View {
 #endif
     }
 
+    private func export(_ image: UIImage, named name: String, in directory: URL) {
+        guard let bytes = image.pngData() else {
+            failed.append("PNG encoding failed for \(name)")
+            return
+        }
+        do {
+            try bytes.write(to: directory.appendingPathComponent(name + ".png"), options: .atomic)
+            rendered.append((name, image))
+        } catch {
+            failed.append("\(name): \(error.localizedDescription)")
+        }
+    }
+
     private func run() async {
         if RenderLab.framingOnly {
             failed = await RenderLab.checkFraming()
@@ -204,8 +218,16 @@ struct RenderLabView: View {
             return
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("render-lab", isDirectory: true)
-        try? FileManager.default.removeItem(at: dir)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        do {
+            if FileManager.default.fileExists(atPath: dir.path) {
+                try FileManager.default.removeItem(at: dir)
+            }
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        } catch {
+            failed.append("Render directory: \(error.localizedDescription)")
+            done = true
+            return
+        }
         // Stored renders would let the lab show an earlier build's output.
         await StudioRenderer.shared.purge()
         var timings = ""
@@ -218,8 +240,9 @@ struct RenderLabView: View {
         failed.append(contentsOf: RenderLab.checkCollarClearance())
         if let diag = UIImage(named: PhotoEquipment.stage(.custom)) {
             timings += "environment \(Int(diag.size.width))x\(Int(diag.size.height))\n"
-            try? diag.pngData()?.write(to: dir.appendingPathComponent("00-diag-environment.png"))
-            rendered.append(("00-diag-environment", diag))
+            export(diag, named: "00-diag-environment", in: dir)
+        } else {
+            failed.append("Missing environment image")
         }
         for item in RenderLab.matrix {
             let start = Date()
@@ -229,12 +252,15 @@ struct RenderLabView: View {
                 continue
             }
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            try? image.pngData()?.write(to: dir.appendingPathComponent("\(item.name).png"))
+            export(image, named: item.name, in: dir)
             timings += "\(item.name) \(ms) ms\n"
-            rendered.append((item.name, image))
         }
         for failure in failed { timings += "FAILED " + failure + "\n" }
-        try? timings.write(to: dir.appendingPathComponent("timings.txt"), atomically: true, encoding: .utf8)
+        do {
+            try timings.write(to: dir.appendingPathComponent("timings.txt"), atomically: true, encoding: .utf8)
+        } catch {
+            failed.append("Render timings: \(error.localizedDescription)")
+        }
         done = true
     }
 }

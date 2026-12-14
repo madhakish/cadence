@@ -625,6 +625,21 @@ continues to show the active elapsed clock; pause and end are explicit controls.
 > "Resume session," made a running workout look paused even though the timer
 > owner had not changed state.
 
+### INV-THEME-CHANGE-KEEPS-TIMERS
+*platforms: native · unverifiable*
+
+Changing the theme restyles the app and never changes workout state. The rest
+countdown and the workout clock are owned above the view the theme rebuilds, so
+a running rest keeps counting, the workout screen shows its remaining time when
+it reopens, and the watch and the foreground reconcile update that same timer.
+The iPhone interaction test `test27RestCountdownSurvivesThemeChange` checks it.
+
+> `RootView` owned both timers as view state, and a theme change rebuilt
+> `RootView`, so it replaced them. The clock recovered from its durable record.
+> The rest timer came back idle: a lifter who changed the theme between sets
+> saw "Rest 5:00" in place of the countdown, while the Live Activity and the
+> "Rest over." notification kept counting without it.
+
 ### INV-SESSION-ALWAYS-ESCAPABLE
 *platforms: web*
 
