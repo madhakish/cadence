@@ -952,10 +952,13 @@ final class VisualProofUITests: XCTestCase {
             ("UICTContentSizeCategoryL", "standard"),
             ("UICTContentSizeCategoryAccessibilityXXXL", "accessibility")
         ] {
-            app.terminate()
-            app.launchArguments[app.launchArguments.count - 1] = category
-            app.launch()
-            XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+            // setUp already launched the standard size and verified Home.
+            if app.launchArguments.last != category {
+                app.terminate()
+                app.launchArguments[app.launchArguments.count - 1] = category
+                app.launch()
+                XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+            }
             app.buttons["Plate calculator"].tap()
             XCTAssertTrue(element("plate-calculator-screen").waitForExistence(timeout: 6))
             let gym = app.staticTexts["Foundry Barbell"].firstMatch
