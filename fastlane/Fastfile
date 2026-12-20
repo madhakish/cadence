@@ -60,6 +60,14 @@ platform :ios do
     # mode"), so reading it afterwards made the documented MATCH_READONLY=false
     # provisioning run (docs/TESTFLIGHT.md) impossible.
     match_readonly = ENV["MATCH_READONLY"] != "false"
+    # Match also reads this name from ENV. Consume it before spawning tools
+    # and pass the Git credential only to match.
+    credential = ENV.delete("MATCH_GIT_BASIC_AUTHORIZATION").to_s.strip
+    git_auth = CertsAuth.git_basic(credential)
+    if ENV["GITHUB_ACTIONS"] == "true" && git_auth != credential
+      STDOUT.puts "::add-mask::#{git_auth}"
+      STDOUT.flush
+    end
 
     # Create + unlock a temporary CI keychain so `match` imports the distribution
     # cert somewhere `codesign` can use non-interactively. Without this, match
@@ -75,11 +83,11 @@ platform :ios do
     # docs/TESTFLIGHT.md. Routine CI only reads signing material. A
     # provisioning run never writes to the protected certs branch: match gets
     # a fresh branch that lands by pull request.
-    certs = match_readonly ? nil : CertsRepo.new(url: ENV["MATCH_GIT_URL"],
-                                                 authorization: ENV["MATCH_GIT_BASIC_AUTHORIZATION"])
+    certs = match_readonly ? nil : CertsRepo.new(url: ENV["MATCH_GIT_URL"], authorization: credential)
     provision_branch = certs && "match/provision-#{ENV['GITHUB_RUN_ID'] || Time.now.utc.strftime('%Y%m%d%H%M%S')}"
     certs&.start_branch(provision_branch, base: CERTS_BRANCH)
     match(type: "appstore", app_identifier: [APP_ID, WIDGET_ID, WATCH_ID], api_key: api_key,
+          git_basic_authorization: git_auth,
           readonly: match_readonly, git_branch: provision_branch || CERTS_BRANCH)
     land_provisioning(certs, provision_branch) if certs
 

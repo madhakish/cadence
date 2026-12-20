@@ -36,11 +36,15 @@ them each run. You never generate certs by hand.
 Create a **fine-grained PAT scoped to ONLY the certs repo** with **Contents:
 read-only** access and an expiry — steady-state CI only ever *fetches* the
 certs (`match` runs read-only by default; see the Matchfile), so the token in
-CI can't rewrite your signing material even if a job is compromised. CI
-authenticates via `MATCH_GIT_BASIC_AUTHORIZATION` =
-`base64("<github-username>:<PAT>")` — with no newline anywhere, so strip the
-trailing one `base64` emits:
-`printf 'madhakish:github_pat_xxx' | base64 | tr -d '\n'`
+CI can't rewrite your signing material even if a job is compromised.
+Paste the raw PAT directly into the app repository's **Actions secret**
+`MATCH_GIT_BASIC_AUTHORIZATION`. For rotation, replace just that secret
+and run **Signing health**. No local conversion is needed.
+
+The signing checks use the PAT as a bearer token for the GitHub API.
+The build lane formats the Git HTTPS credential in memory for Fastlane
+Match and masks it in Actions before use. Existing encoded Match secrets
+continue to work until the next rotation.
 
 The certs repo's default branch is `main` (the Matchfile sets
 `git_branch("main")`; match would otherwise default to `master`). Protect it:
@@ -181,7 +185,7 @@ Repository **secrets**:
 | `ASC_ISSUER_ID` | API Issuer ID |
 | `ASC_KEY_CONTENT` | **base64** of the `.p8` file — Linux/macOS: `base64 -w0 AuthKey_XXXX.p8` (macOS: `base64 -i AuthKey_XXXX.p8`); Windows PowerShell: `[Convert]::ToBase64String([IO.File]::ReadAllBytes("AuthKey_XXXX.p8"))` |
 | `MATCH_GIT_URL` | HTTPS URL of the private certs repo |
-| `MATCH_GIT_BASIC_AUTHORIZATION` | `base64("user:PAT")` for that repo |
+| `MATCH_GIT_BASIC_AUTHORIZATION` | Raw fine-grained PAT for the private certs repo |
 | `MATCH_PASSWORD` | a passphrase you choose (encrypts the certs) |
 
 ## Run it
