@@ -958,6 +958,15 @@ final class VisualProofUITests: XCTestCase {
             XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
             app.buttons["Plate calculator"].tap()
             XCTAssertTrue(element("plate-calculator-screen").waitForExistence(timeout: 6))
+            let gym = app.staticTexts["Foundry Barbell"].firstMatch
+            let mode = app.segmentedControls.buttons["Target"]
+            XCTAssertTrue(gym.waitForExistence(timeout: 3))
+            XCTAssertTrue(mode.isHittable)
+            XCTAssertTrue(app.segmentedControls.buttons["On the bar"].isHittable)
+            XCTAssertLessThanOrEqual(gym.frame.maxY, mode.frame.minY)
+            if name == "accessibility" {
+                capture("after-14-calculator-mode-accessibility-iphone")
+            }
             let target = app.textFields["plate-target"]
             for _ in 0..<4 where !target.isHittable { app.swipeUp() }
             XCTAssertTrue(target.isHittable)
@@ -997,6 +1006,12 @@ final class VisualProofUITests: XCTestCase {
                                      "the target must grow with accessibility text size")
                 XCTAssertGreaterThanOrEqual(units.frame.minY, target.frame.maxY,
                                            "units must flow below the enlarged input")
+            }
+            // The first row can scroll away. If it remains, a hittable
+            // segment can still have its title hidden by a pinned gym name.
+            if gym.exists && mode.exists {
+                XCTAssertLessThanOrEqual(gym.frame.maxY, mode.frame.minY,
+                                         "Gym name covers Target after keyboard dismissal")
             }
             capture("after-14-calculator-target-\(name)-iphone")
             units.buttons["kg"].tap()

@@ -109,6 +109,8 @@ enum Theme {
     /// Subtle top edge on the current-set card. Web twin: `--edge`.
     static let edge = Color.primary.opacity(0.07)
     static let forgedSteel = Color(hex: 0xA6ABB2)
+    /// Titanium's muted text for light surfaces and forged steel for dark ones.
+    static let workoutDetail = Color(lightHex: 0x525A62, darkHex: 0xA6ABB2)
     /// 3D inspector backdrops: the studio's charcoal cyclorama, near black, and warm paper.
     static let sceneStudio = Color(hex: 0x1B1D21)
     static let sceneDark = Color(hex: 0x0A0B0D)

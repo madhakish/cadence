@@ -85,15 +85,23 @@ struct PlateCalculatorView: View {
 
     var body: some View {
         List {
-            Section {
+            // Keep the name and picker in one row. A plain List pins a section
+            // header over the selected segment when the keyboard moves the list.
+            VStack(alignment: .leading, spacing: 12) {
+                if let gym {
+                    Text(gym.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Picker("Mode", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-            } header: {
-                if let gym { Text(gym.name) }
             }
+            .accessibilityElement(children: .contain)
+            .listRowBackground(Color.clear)
 
             switch mode {
             case .target: targetSections
