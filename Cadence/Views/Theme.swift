@@ -131,6 +131,22 @@ enum Theme {
     static let plateButtonClearance: CGFloat = bigTap + 16
 }
 
+/// Selected duration and unit buttons share the active theme's accent fill.
+struct ChoiceChipStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius)
+        configuration.label
+            .foregroundStyle(selected ? Theme.onAccent : Color.primary)
+            .background(selected ? Theme.accent : Theme.card, in: shape)
+            .overlay { shape.stroke(selected ? Color.clear : Theme.hairline, lineWidth: 1) }
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+            .contentShape(shape)
+    }
+}
+
 extension Color {
     /// Hex literal, 0xRRGGBB.
     init(hex: UInt32) {

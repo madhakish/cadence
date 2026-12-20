@@ -135,6 +135,16 @@ input; formatting never sorts an already resolved stack.
 > 2.5 lb on web. A custom 1.125 kg plate was printed as 1.13 kg. Both made the
 > loading instructions disagree with the authoritative plate data.
 
+### INV-CALCULATOR-KEEPS-TARGET-UNIT
+*platforms: native · unverifiable*
+
+The requested weight and unit stay selected while the lifter scrolls to the
+load summary. The iPhone test `test14CalculatorTargetAtAccessibilityTextSize`
+selects kg with 139 entered and checks the requested unit on the result.
+
+> At maximum text size the picker reported kg immediately after the tap.
+> After scrolling, the calculator showed a stack for 139 lb instead of 139 kg.
+
 ### INV-COMP-IS-VOLUME
 *platforms: core*
 
