@@ -19,6 +19,8 @@ if ! ruby -e 'exit(Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.2"))'; 
   exit 1
 fi
 
+# Fail on the equipment model and the files it names before the Mac jobs.
+time make test-equipment
 node --test .github/scripts/test-repository-hygiene.mjs
 node .github/scripts/check-agent-instructions.mjs
 # The PR contract reads the pull request event; it exists only in CI.

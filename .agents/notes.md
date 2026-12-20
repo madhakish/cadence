@@ -52,9 +52,9 @@ it stops being true. Keep this file short enough to read every time.
 - `PlateMathOracleTests` restates the plate objective on its own, in exact
   integer mass. An intended change to solve or quantize ranking must change
   the oracle's key too; a red oracle is not a snapshot to regenerate (#388).
-- The hosted workout accessibility audit can time out. Keep its six types in
-  separate calls with the same handler. For visual proof, retry only the failed
-  suite. Web replay reads the three same-commit native exports (#423).
+- Keep the six workout audit calls separate to avoid timeouts. Run
+  `make test-equipment` first. The `visual-proof` label requests captures
+  after validation. Retry only the failed suite. Replay uses all three (#423).
 - After Exercise Library search, wait for keyboard dismissal and reveal the
   star. Revealing the star can put Movement under the navigation bar at 375
   points. Reveal both filter rows after starring before opening their menus.

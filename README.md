@@ -113,6 +113,10 @@ xcodegen generate
 open Cadence.xcodeproj
 ```
 
+`make test-equipment` checks shared bar geometry, the plate fixture and the
+native and web photograph inventories with Node alone. It runs in preflight.
+See [test costs and coverage](docs/TEST-FEEDBACK.md) for the simulator checks.
+
 `make test` runs everything CI runs before the app builds (repository and
 signing contracts, CadenceCore, web); `make help` lists the native and signing
 targets, and `make hooks` installs pre-commit and pre-push hooks.
