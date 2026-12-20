@@ -8,6 +8,7 @@
 require "json"
 require "net/http"
 require "uri"
+require_relative "certs_auth"
 
 class CertsRepo
   class Error < StandardError; end
@@ -21,7 +22,7 @@ class CertsRepo
 
     @owner = m[1]
     @repo = m[2]
-    @authorization = "Basic #{authorization.strip}"
+    @authorization = CertsAuth.api_header(authorization.strip)
     @http = http || method(:request)
     @sleep = sleeper || ->(seconds) { sleep(seconds) }
   end
