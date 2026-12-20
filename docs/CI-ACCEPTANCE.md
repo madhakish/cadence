@@ -12,7 +12,7 @@ The broader requirements audit is tracked in [#254](https://github.com/madhakish
 | Browser feature acceptance | Every CI run and manual Pages recovery, inside the web gate | Five named journeys on Chromium and WebKit; all ten executions must pass without skips or retries |
 | Production device compile | Native-affecting PR | Release build of the iOS device target |
 | Watch simulator smoke | Native-affecting PR, in its own job beside the device compile | Release watchOS Simulator build of the watch scheme, then the watch UI smoke tests on a booted watch simulator; xcresult kept 14 days |
-| iPhone interactions | Native-affecting CI run | Four XCTest interactions; xcresult summary must show exactly four passed and zero failed/skipped |
+| iPhone interactions | Native-affecting CI run | Five XCTest interactions; xcresult summary must show exactly five passed and zero failed/skipped |
 | Native integration/migrations | Persistence-bearing production sources and shared CadenceCore | Hostless SwiftData suite, with required actual shipped-store fixtures |
 | Release promotion | Successful full aggregate | Verified signed IPA, no rebuild during promotion |
 | Normal Pages | Successful full aggregate | Same commit as tested; stamped Pages artifact |
@@ -29,6 +29,7 @@ These existing tests run without a visual-proof label:
 - `test10PlankCountdownAndLog`
 - `test13SetCompletionKeepsDominantBlockStill`
 - `test14CalculatorTargetAtAccessibilityTextSize`
+- `test27RestCountdownSurvivesThemeChange`
 
 They exercise the app through XCUIAutomation using synthetic, in-memory
 fixtures. This is not proof of process-restart persistence or every product
