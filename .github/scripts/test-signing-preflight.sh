@@ -65,6 +65,39 @@ sed 's/^git_branch("main")/git_branch("master")/' fastlane/Matchfile > "$work/Ma
 expect_coverage_failure "Matchfile on master" 'git_branch("main") is required' \
   project.yml fastlane/Fastfile "$work/Matchfile-master"
 
+# #430: a raw secret must reach the GitHub API as a bearer token and
+# Match as one Git HTTPS credential. Check both without a network request.
+ruby -r "./$scripts/check-signing-material" -r ./fastlane/certs_repo <<'RUBY'
+def preflight_header(value)
+  env = { "MATCH_GIT_BASIC_AUTHORIZATION" => value }
+  SigningPreflight.new(env, "project.yml").send(:certs_authorization)
+end
+
+%w[github_pat_ ghp_].each do |prefix|
+  token = prefix + "synthetic_test_input"
+  abort "wrong preflight header" unless preflight_header(" #{token}\n") == "Bearer #{token}"
+  basic = CertsAuth.git_basic(token)
+  abort "wrong Match credential" unless Base64.strict_decode64(basic) == "x-access-token:#{token}"
+  abort "Match credential encoded twice" unless CertsAuth.git_basic(basic) == basic
+  abort "legacy preflight header changed" unless preflight_header(basic) == "Basic #{basic}"
+  check_header = lambda do |_verb, _url, _payload, header|
+    abort "wrong provisioning header" unless header == "Bearer #{token}"
+    [200, { "tree" => [] }]
+  end
+  CertsRepo.new(url: "https://github.com/example/certs.git", authorization: token, http: check_header).paths("main")
+end
+
+["", "invalid", "github_pat_test\nheader"].each do |invalid|
+  begin
+    CertsAuth.git_basic(invalid)
+    abort "accepted malformed credential"
+  rescue CertsAuth::InvalidCredential => e
+    abort "wrong credential error" unless e.message.start_with?("Set MATCH_GIT_BASIC_AUTHORIZATION")
+    abort "credential in error" if !invalid.empty? && e.message.include?(invalid)
+  end
+end
+RUBY
+
 # --- live preflight: check-signing-material.rb with canned responses -------
 
 all_paths='["certs/distribution/ABC.cer","certs/distribution/ABC.p12",
@@ -139,6 +172,12 @@ out="$(run_preflight ok true 2>&1)"
 # A wrong token pasted into MATCH_GIT_BASIC_AUTHORIZATION.
 write_fixture bad-token 401 false "$all_paths" 200 "$(bundle_ids "$all_ids")"
 expect_fail "invalid certs token" bad-token true "cannot read example/certs (HTTP 401)"
+if out="$(env -i PATH="$PATH" MATCH_GIT_BASIC_AUTHORIZATION=malformed SIGNING_FINDINGS="$work/invalid.md" \
+    ruby "$scripts/check-signing-material.rb" 2>&1)"; then
+  fail "malformed credentials should fail before any network request"
+fi
+[[ "$out" == *"raw certs PAT"* && "$out" != *malformed* ]] || fail "preflight must report a sanitized error"
+grep -q "raw certs PAT" "$work/invalid.md" || fail "signing health needs the credential correction"
 
 # The watch App ID shipped before its profile existed, while match was read-only.
 write_fixture no-watch-profile 200 false "$no_watch_paths" 200 "$(bundle_ids "$all_ids")"
