@@ -339,6 +339,20 @@ assert_job_contains enable 'GH_TOKEN: ${{ env.AUTO_MERGE_TOKEN }}'
 assert_job_not_contains enable 'github.token'
 assert_workflow_contains "permissions: {}"
 
+# GitHub blocks pull_request_target in public repositories by default, so a
+# workflow on it never starts: Auto-merge and Area labels failed to start on
+# every PR from 2026-12-05 until they moved to pull_request. The trigger can be
+# a string, a list or a map, and YAML 1.1 loads a bare `on` key as true, so
+# check the parsed triggers rather than grep for one spelling.
+ruby -ryaml -e '
+  Dir.glob(".github/workflows/*.{yml,yaml}").each do |path|
+    doc = YAML.load_file(path)
+    on = doc.key?("on") ? doc["on"] : doc[true]
+    events = on.is_a?(Hash) ? on.keys : Array(on)
+    next unless events.include?("pull_request_target")
+    abort "#{path}: use pull_request: GitHub blocks pull_request_target in public repositories"
+  end'
+
 # Every job has a timeout, and every action is pinned to a full commit SHA
 # with its version in a comment.
 ruby -ryaml -e '

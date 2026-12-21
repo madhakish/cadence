@@ -138,7 +138,11 @@ It enables auto-merge only with the `AUTO_MERGE_TOKEN` secret (a fine-grained
 token or GitHub App token with contents and pull-request write). A merge made
 with the workflow token starts no `push` run, so it would skip releases, Pages
 and TestFlight (#299). Without the secret the job skips with a notice and PRs
-are merged by hand.
+are merged by hand. The workflow runs on `pull_request`, because GitHub blocks
+`pull_request_target` in public repositories by default. Dependabot's runs see
+only Dependabot secrets, so the token must be stored there as well. On
+`pull_request` the workflow file comes from the PR's merge commit, so a PR that
+edits `auto-merge.yml` runs its own version with the token; review changes to it.
 
 Deployment restrictions and service-side security scanning still require
 separate verification. Workflow source alone cannot establish their enforcement.
