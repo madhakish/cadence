@@ -1389,7 +1389,7 @@ private struct ExerciseSection: View {
                                 Text(slotLine)
                                     .font(.footnote.weight(.heavy))
                                     .tracking(0.8)
-                                    .foregroundStyle(Theme.forgedSteel)
+                                    .foregroundStyle(Theme.workoutDetail)
                             }
                             Text(exercise.name)
                                 .font(emphasized ? .largeTitle.weight(.heavy) : .headline)
@@ -3484,7 +3484,7 @@ private struct CurrentSetHero: View {
     private var reps: some View {
         Text(work)
             .font(.system(size: unitSize * 1.1, weight: .heavy).width(.condensed).monospacedDigit())
-            .foregroundStyle(Theme.forgedSteel)
+            .foregroundStyle(Theme.workoutDetail)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }

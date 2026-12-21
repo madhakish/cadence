@@ -36,6 +36,7 @@ require "openssl"
 require "time"
 require "uri"
 require_relative "signing-targets"
+require_relative "../../fastlane/certs_auth"
 
 class SigningPreflight
   ASC_API = "https://api.appstoreconnect.apple.com/v1".freeze
@@ -79,6 +80,11 @@ class SigningPreflight
     else
       1
     end
+  rescue CertsAuth::InvalidCredential => e
+    @errors << e.message
+    say(:error, e.message)
+    write_findings
+    1
   end
 
   private
@@ -106,8 +112,8 @@ class SigningPreflight
   # -- certs repo ----------------------------------------------------------
 
   def certs_authorization
-    basic = @env["MATCH_GIT_BASIC_AUTHORIZATION"].to_s.strip
-    return "Basic #{basic}" unless basic.empty?
+    credential = @env["MATCH_GIT_BASIC_AUTHORIZATION"].to_s.strip
+    return CertsAuth.api_header(credential) unless credential.empty?
     return nil unless @mode == "local"
     token = `gh auth token 2>/dev/null`.strip rescue ""
     token.empty? ? nil : "Bearer #{token}"
@@ -127,7 +133,7 @@ class SigningPreflight
     status, body = get("certs_repo", "https://api.github.com/repos/#{owner}/#{repo}", { "Authorization" => auth })
     unless status == 200
       return @errors << "the certs repo token cannot read #{owner}/#{repo} (HTTP #{status}). " \
-                        "Re-create MATCH_GIT_BASIC_AUTHORIZATION as base64(\"<user>:<fine-grained PAT>\") " \
+                        "Set the MATCH_GIT_BASIC_AUTHORIZATION Actions secret to a raw fine-grained PAT " \
                         "with Contents access to that repo only (docs/TESTFLIGHT.md)"
     end
     branch = certs_branch

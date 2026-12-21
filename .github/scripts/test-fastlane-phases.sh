@@ -38,11 +38,16 @@ build="$(lane_block build_beta)"
 upload="$(lane_block upload_beta)"
 
 require_contains "build_beta" "$build" "build_app("
+require_contains "build_beta" "$build" 'ENV.delete("MATCH_GIT_BASIC_AUTHORIZATION")'
+require_contains "build_beta" "$build" 'git_auth = CertsAuth.git_basic(credential)'
+require_contains "build_beta" "$build" '::add-mask::#{git_auth}'
+require_contains "build_beta" "$build" 'git_basic_authorization: git_auth'
 require_not_contains "build_beta" "$build" "upload_to_testflight("
 require_contains "upload_beta" "$upload" "upload_to_testflight("
 require_contains "upload_beta" "$upload" "ipa: ipa_path"
 require_not_contains "upload_beta" "$upload" "build_app("
 require_not_contains "upload_beta" "$upload" "match("
+require_not_contains "upload_beta" "$upload" "MATCH_GIT_BASIC_AUTHORIZATION"
 require_not_contains "upload_beta" "$upload" "xcodegen"
 require_not_contains "upload_beta" "$upload" "update_code_signing_settings("
 
