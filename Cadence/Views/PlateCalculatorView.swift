@@ -85,15 +85,23 @@ struct PlateCalculatorView: View {
 
     var body: some View {
         List {
-            Section {
+            // Keep the name and picker in one row. A plain List pins a section
+            // header over the selected segment when the keyboard moves the list.
+            VStack(alignment: .leading, spacing: 12) {
+                if let gym {
+                    Text(gym.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Picker("Mode", selection: $mode) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-            } header: {
-                if let gym { Text(gym.name) }
             }
+            .accessibilityElement(children: .contain)
+            .listRowBackground(Color.clear)
 
             switch mode {
             case .target: targetSections
@@ -129,12 +137,38 @@ struct PlateCalculatorView: View {
 
     // MARK: - Target mode
 
+    // A scroll starting on a segmented control can change the requested
+    // unit mid-drag. Only a completed button tap should change the load.
+    private var targetUnits: some View {
+        HStack(spacing: 8) {
+            ForEach(WeightUnit.allCases, id: \.self) { unit in
+                Button {
+                    targetUnit = unit
+                } label: {
+                    Text(unit.rawValue)
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: Theme.bigTap)
+                }
+                .buttonStyle(ChoiceChipStyle(selected: unit == targetUnit))
+                .accessibilityAddTraits(unit == targetUnit ? .isSelected : [])
+            }
+        }
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 120)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Target unit")
+        .accessibilityIdentifier("plate-target-unit")
+    }
+
     @ViewBuilder
     private var targetSections: some View {
-        Section {
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout())
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout())
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Requested target")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
             layout {
                 TextField("0", text: $targetText)
                     .keyboardType(.decimalPad)
@@ -142,17 +176,10 @@ struct PlateCalculatorView: View {
                     .focused($targetFieldFocused)
                     .accessibilityLabel("Requested target")
                     .accessibilityIdentifier("plate-target")
-                Picker("Target unit", selection: $targetUnit) {
-                    Text("lb").tag(WeightUnit.lb)
-                    Text("kg").tag(WeightUnit.kg)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 120)
-                .accessibilityIdentifier("plate-target-unit")
+                targetUnits
             }
-        } header: {
-            pinnedHeader("Requested target")
         }
+        .accessibilityElement(children: .contain)
 
         if let solution {
             Section {

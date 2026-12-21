@@ -952,12 +952,24 @@ final class VisualProofUITests: XCTestCase {
             ("UICTContentSizeCategoryL", "standard"),
             ("UICTContentSizeCategoryAccessibilityXXXL", "accessibility")
         ] {
-            app.terminate()
-            app.launchArguments[app.launchArguments.count - 1] = category
-            app.launch()
-            XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+            // setUp already launched the standard size and verified Home.
+            if app.launchArguments.last != category {
+                app.terminate()
+                app.launchArguments[app.launchArguments.count - 1] = category
+                app.launch()
+                XCTAssertTrue(element("home-screen").waitForExistence(timeout: 20))
+            }
             app.buttons["Plate calculator"].tap()
             XCTAssertTrue(element("plate-calculator-screen").waitForExistence(timeout: 6))
+            let gym = app.staticTexts["Foundry Barbell"].firstMatch
+            let mode = app.segmentedControls.buttons["Target"]
+            XCTAssertTrue(gym.waitForExistence(timeout: 3))
+            XCTAssertTrue(mode.isHittable)
+            XCTAssertTrue(app.segmentedControls.buttons["On the bar"].isHittable)
+            XCTAssertLessThanOrEqual(gym.frame.maxY, mode.frame.minY)
+            if name == "accessibility" {
+                capture("after-14-calculator-mode-accessibility-iphone")
+            }
             let target = app.textFields["plate-target"]
             for _ in 0..<4 where !target.isHittable { app.swipeUp() }
             XCTAssertTrue(target.isHittable)
@@ -968,15 +980,14 @@ final class VisualProofUITests: XCTestCase {
             done.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3))
 
-            let units = app.segmentedControls["plate-target-unit"]
+            let units = element("plate-target-unit")
             let window = app.windows.firstMatch.frame
             let top = app.navigationBars["Plates"].frame.maxY
             let inputViewport = CGRect(x: window.minX, y: top, width: window.width,
                                        height: window.maxY - top - 34)
             let inputRow = app.cells.containing(.textField, identifier: "plate-target").firstMatch
             revealRootListRows([inputRow], viewport: inputViewport)
-            // A partly covered field can still be hittable. Measure the
-            // pinned header too, so the capture shows the whole input.
+            // A partly covered field can still be hittable.
             let requestedHeader = app.staticTexts["Requested target"].firstMatch
             XCTAssertTrue(requestedHeader.exists)
             for _ in 0..<6 where target.frame.minY < max(top, requestedHeader.frame.maxY + 8) {
@@ -988,6 +999,7 @@ final class VisualProofUITests: XCTestCase {
                            "the target must be tappable once the keyboard has closed; field \(target.frame), row \(inputRow.frame), viewport \(inputViewport)")
             XCTAssertTrue(units.buttons["lb"].isHittable)
             XCTAssertTrue(units.buttons["kg"].isHittable)
+            XCTAssertTrue(units.buttons["lb"].isSelected)
             XCTAssertTrue(app.windows.firstMatch.frame.contains(target.frame))
             XCTAssertEqual(target.value as? String, "139")
             if name == "standard" {
@@ -998,16 +1010,25 @@ final class VisualProofUITests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(units.frame.minY, target.frame.maxY,
                                            "units must flow below the enlarged input")
             }
+            // The first row can scroll away. If it remains, a hittable
+            // segment can still have its title hidden by a pinned gym name.
+            if gym.exists && mode.exists {
+                XCTAssertLessThanOrEqual(gym.frame.maxY, mode.frame.minY,
+                                         "Gym name covers Target after keyboard dismissal")
+            }
             capture("after-14-calculator-target-\(name)-iphone")
             units.buttons["kg"].tap()
             XCTAssertTrue(units.buttons["kg"].isSelected)
             XCTAssertEqual(target.value as? String, "139", "switching units preserves the entered number")
+            let achieved = element("loadout-achieved-total")
             if name == "accessibility" {
-                let achieved = element("loadout-achieved-total")
                 revealRootListRows([achieved], viewport: inputViewport)
                 XCTAssertTrue(achieved.label.contains("Achieved total, bar included"))
                 capture("after-14-calculator-achieved-accessibility-iphone")
             }
+            // [INV-CALCULATOR-KEEPS-TARGET-UNIT]
+            XCTAssertTrue(achieved.label.contains("from 139 kg,"),
+                          "The requested unit must survive scrolling to the result: \(achieved.label)")
         }
     }
 

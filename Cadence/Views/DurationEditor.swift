@@ -193,7 +193,7 @@ struct DurationEditor: View {
             .font(.title3.weight(.heavy).width(.condensed))
             .frame(maxWidth: .infinity, minHeight: Theme.bigTap)
         }
-        .buttonStyle(DurationChipStyle(selected: false))
+        .buttonStyle(ChoiceChipStyle(selected: false))
         .buttonRepeatBehavior(.enabled)
         .disabled(atLimit)
         .accessibilityLabel(up ? "Add \(RestDuration.stepSeconds) seconds" : "Subtract \(RestDuration.stepSeconds) seconds")
@@ -267,7 +267,7 @@ struct DurationEditor: View {
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, minHeight: Theme.bigTap)
         }
-        .buttonStyle(DurationChipStyle(selected: selected))
+        .buttonStyle(ChoiceChipStyle(selected: selected))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -292,22 +292,5 @@ struct DurationEditor: View {
         formatter.unitsStyle = .full
         formatter.zeroFormattingBehavior = .dropAll
         return formatter.string(from: TimeInterval(max(0, seconds))) ?? mmss(max(0, seconds))
-    }
-}
-
-/// Square-shouldered plates, not pills. The current value is the one thing
-/// lit in the accent; everything else is steel on the canvas.
-private struct DurationChipStyle: ButtonStyle {
-    let selected: Bool
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius)
-        configuration.label
-            .foregroundStyle(selected ? Theme.onAccent : Color.primary)
-            .background(selected ? Theme.accent : Theme.card, in: shape)
-            .overlay { shape.stroke(selected ? Color.clear : Theme.hairline, lineWidth: 1) }
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
-            .contentShape(shape)
     }
 }

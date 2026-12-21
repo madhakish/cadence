@@ -109,6 +109,8 @@ enum Theme {
     /// Subtle top edge on the current-set card. Web twin: `--edge`.
     static let edge = Color.primary.opacity(0.07)
     static let forgedSteel = Color(hex: 0xA6ABB2)
+    /// Titanium's muted text for light surfaces and forged steel for dark ones.
+    static let workoutDetail = Color(lightHex: 0x525A62, darkHex: 0xA6ABB2)
     /// 3D inspector backdrops: the studio's charcoal cyclorama, near black, and warm paper.
     static let sceneStudio = Color(hex: 0x1B1D21)
     static let sceneDark = Color(hex: 0x0A0B0D)
@@ -127,6 +129,22 @@ enum Theme {
     /// Every tab root reserves exactly this much so content scrolls
     /// clear of the button instead of ending underneath it.
     static let plateButtonClearance: CGFloat = bigTap + 16
+}
+
+/// Selected duration and unit buttons share the active theme's accent fill.
+struct ChoiceChipStyle: ButtonStyle {
+    let selected: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.cornerRadius)
+        configuration.label
+            .foregroundStyle(selected ? Theme.onAccent : Color.primary)
+            .background(selected ? Theme.accent : Theme.card, in: shape)
+            .overlay { shape.stroke(selected ? Color.clear : Theme.hairline, lineWidth: 1) }
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+            .contentShape(shape)
+    }
 }
 
 extension Color {
