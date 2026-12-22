@@ -1,0 +1,5 @@
+# Local-first delivery: read by lflow check, review and land.
+trunk = "main"
+
+[repo]
+mode = "platform-ci"
