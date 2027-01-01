@@ -145,19 +145,22 @@ struct StartView: View {
     @EnvironmentObject private var model: WatchSessionModel
     @EnvironmentObject private var motion: MotionRecorder
 
+    private var continueLabel: String {
+        if model.joiningSessionID != nil { return "Connecting…" }
+        return model.joinNotice == nil ? "Continue" : "Retry"
+    }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
                 if model.plan?.activeSessionID != nil {
                     Text("A session is open on your iPhone")
                         .font(.headline.weight(.heavy).width(.condensed)).multilineTextAlignment(.center)
-                    Button(model.joiningSessionID != nil ? "Connecting…" : model.joinNotice == nil ? "Continue" : "Retry") {
-                        model.join()
-                    }
-                    .buttonStyle(.act)
-                    .disabled(model.joiningSessionID != nil)
-                    .accessibilityIdentifier("continueSession")
-                    .accessibilityHint("Joins the workout already open on iPhone")
+                    Button(continueLabel) { model.join() }
+                        .buttonStyle(.act)
+                        .disabled(model.joiningSessionID != nil)
+                        .accessibilityIdentifier("continueSession")
+                        .accessibilityHint("Joins the workout already open on iPhone")
                 } else if let next = model.plan?.next {
                     VStack(spacing: 2) {
                         Text(next.title)

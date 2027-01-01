@@ -138,6 +138,14 @@ final class WatchSessionModel: ObservableObject {
         snapshot.exercises[0].sets[0].status = .completed
         plan?.activeSessionID = "phone-fixture"
         plan?.supportsJoinReplies = true
+        // The previous workout ended on iPhone after the last Watch ACK.
+        var previous = SyncEndpoint(device: .phone)
+        _ = previous.start(sessionID: "previous", snapshot: snapshot, operationID: "start", now: snapshot.builtAt)
+        let end = SyncSessionEnd(endedAt: snapshot.builtAt, operationIDs: [], health: .notWritten)
+        _ = previous.issue(.sessionEnded(end), operationID: "end", now: snapshot.builtAt)
+        var delivered = SyncEndpoint(device: .watch)
+        for op in previous.outbox { delivered.receive(op) }
+        endpoint = delivered
         var expired: String?
         send = { [weak self] wire in
             guard let self, case .requestJoin(let id, let token) = wire else { return }
@@ -361,7 +369,7 @@ final class WatchSessionModel: ObservableObject {
             finishIfDelivered()
         case .recordingStored(let id):
             MotionRecorder.discard(recordingID: id)
-        case .requestPlan, .join:
+        case .requestPlan, .join, .requestJoin:
             break
         }
         save()
@@ -446,6 +454,9 @@ final class WatchSessionModel: ObservableObject {
     /// Continue the session the phone has open.
     func join() {
         guard joiningSessionID == nil, let id = plan?.activeSessionID else { return }
+        // An end from iPhone can arrive after the final Watch ACK, including
+        // before relaunch. No further ACK will come to retire that endpoint.
+        finishIfDelivered()
         if let endpoint {
             // A previous end may still be waiting for its acknowledgement.
             if !endpoint.outbox.isEmpty { send(.operations(endpoint.outbox)) }
@@ -645,7 +656,8 @@ final class WatchSessionModel: ObservableObject {
     /// Once the phone holds every operation of an ended session, the watch's
     /// copy is no longer needed.
     private func finishIfDelivered() {
-        guard let endpoint, endpoint.replica?.view().ended != nil, endpoint.outbox.isEmpty else { return }
+        guard let endpoint, let replica = endpoint.replica, replica.ended.value != nil,
+              replica.pending.isEmpty, endpoint.outbox.isEmpty else { return }
         self.endpoint = nil
         sessionStartedAt = nil
         autoLoggedSetID = nil
