@@ -16,6 +16,14 @@ public enum ExerciseSearch {
     /// library, and the folding rule is deliberately locale-fixed anyway.
     private static let foldingLocale = Locale(identifier: "en_US_POSIX")
 
+    // Search hints only. Personal aliases and import identity stay unchanged.
+    private static let conditioningTerms = [
+        "Ruck": ["rucking", "weighted walk"],
+        "Walk": ["treadmill walk", "walking"],
+        "Run": ["treadmill run"],
+        "Stair Climber": ["stairmaster", "stair master", "stair stepper"]
+    ]
+
     /// Normalize the query once per filter pass, not once per exercise.
     public static func preparedTerm(_ query: String) -> String {
         normalized(query.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -48,6 +56,10 @@ public enum ExerciseSearch {
         strategyTags: [String] = []
     ) -> Bool {
         guard !term.isEmpty else { return true }
+        if exerciseType == "conditioning",
+           conditioningTerms[name]?.contains(where: { $0.contains(term) }) == true {
+            return true
+        }
         return ([name, movementGroup, movementPatternName, exerciseType] + aliases + strategyTags)
             .contains { normalized($0).contains(term) }
     }

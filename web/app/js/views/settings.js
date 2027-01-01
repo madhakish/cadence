@@ -1192,7 +1192,7 @@ function exerciseFavoriteButton(exercise, onSaved = () => {}) {
 // closure; nothing else. Mirrors native ExerciseBrowser.
 export function exerciseBrowser(exercises, { onSelect = null, availableOnly = false, equipmentPolicy = "any", hero = false } = {}) {
   const wrap = ui.h("div", { class: "exercise-browser" });
-  const search = ui.h("input", { type: "search", placeholder: "Name, equipment or movement", "aria-label": "Search exercises" });
+  const search = ui.h("input", { type: "search", placeholder: "Search exercises", "aria-label": "Search exercises" });
   const movement = ui.h("select", { "aria-label": "Movement" },
     ui.h("option", { value: "", text: "All movements" }),
     ...C.MOVEMENT_PATTERNS.map((p) => ui.h("option", { value: p, text: C.movementPatternName(p) })));
@@ -1314,9 +1314,12 @@ export function exerciseBrowser(exercises, { onSelect = null, availableOnly = fa
     search,
     ui.h("div", { class: "library-filters" },
       ui.h("label", {}, ui.h("span", { text: "Movement" }), movement),
-      ui.h("label", {}, ui.h("span", { text: "Equipment" }), equipment)),
-    toolbar,
-    results);
+      ui.h("label", {}, ui.h("span", { text: "Equipment" }), equipment)));
+  if (equipmentPolicy === "freeWeightsOnly") {
+    wrap.append(ui.h("p", { class: "muted",
+      text: "This program hides timed cardio. Choose Any equipment in the program editor to include it." }));
+  }
+  wrap.append(toolbar, results);
   paint();
   return wrap;
 }

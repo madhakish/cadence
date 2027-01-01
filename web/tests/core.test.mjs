@@ -1737,6 +1737,16 @@ eq(C.cardioFields("Jump Rope", null, 0.25, null).names.join(","), "distance,time
   ok(C.exerciseMatchesSearch(searchable, "  ") && !C.exerciseMatchesSearch(searchable, "row"),
     "empty search includes everything and unrelated text is rejected");
 
+  const cardioMatches = (query, name, type = "conditioning") =>
+    C.exerciseMatchesSearch({ name, type, aliases: ["Gym circuit"] }, query);
+  for (const [query, name] of [[" RUCKING ", "Ruck"], ["treadmill", "Walk"], ["treadmill run", "Run"],
+    ["StairMaster", "Stair Climber"], ["stair master", "Stair Climber"],
+    ["stair stepper", "Stair Climber"], ["gym circuit", "Walk"]]) {
+    ok(cardioMatches(query, name), query + " should find " + name);
+  }
+  ok(!cardioMatches("treadmill", "Monster Walk") && !cardioMatches("rucking", "Ruck", "barbell")
+    && !cardioMatches("stairmaster", "Walk"), "conditioning terms apply only to matching cardio entries");
+
   const recentSessions = [["Back Squat", "Bench Press", "Back Squat"], ["Barbell Row", "", "Back Squat", "Overhead Press"], ["Deadlift"]];
   eq(JSON.stringify(C.recentExerciseNames(recentSessions)),
     JSON.stringify(["Back Squat", "Bench Press", "Barbell Row", "Overhead Press", "Deadlift"]),

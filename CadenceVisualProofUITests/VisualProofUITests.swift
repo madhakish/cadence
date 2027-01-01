@@ -1154,6 +1154,10 @@ final class VisualProofUITests: XCTestCase {
         let pickerFavorite = app.buttons["Remove Back Squat from Favorites"].firstMatch
         XCTAssertTrue(pickerFavorite.waitForExistence(timeout: 5), "The same saved shortcut appears in the session picker")
         capture("favorites-04-session-picker-iphone")
+        app.swipeUp()
+        XCTAssertTrue(element("exercise-search").isHittable, "Search should stay reachable while browsing")
+        app.swipeDown()
+        XCTAssertTrue(pickerFavorite.waitForExistence(timeout: 5))
         let select = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back Squat' AND NOT label CONTAINS 'settings'")).firstMatch
         XCTAssertTrue(select.exists)
         select.tap()

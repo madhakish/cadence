@@ -68,5 +68,20 @@ assert.doesNotMatch(favorites().textContent, /Face Pulls/, 'favorites cannot byp
 assert.match(favorites().textContent, /Incline DB Press/);
 const pick = [...favorites().querySelectorAll('button')].find((b) => b.textContent === 'Incline DB Press');
 pick.click(); assert.deepEqual(selected, [library.find((e) => e.name === 'Incline DB Press').id]);
-console.log('Favorites UI: persistence, filters, policy, shelving, selection, focus, and failed save passed');
+
+// Searching an activity name must select the existing entry and respect the program filter.
+const ruck = await db.Exercises.byName('Ruck');
+library.push(ruck);
+browser = show({ equipmentPolicy: 'freeWeightsOnly' });
+change(browser.querySelector('input[type=search]'), 'rucking');
+assert.match(browser.textContent, /Any equipment/);
+assert.equal(stars('Ruck').length, 0);
+browser = show();
+assert.doesNotMatch(browser.textContent, /hides timed cardio|null/);
+change(browser.querySelector('input[type=search]'), 'rucking');
+const ruckButton = [...browser.querySelectorAll('button')].find((b) => b.textContent === 'Ruck');
+assert.ok(ruckButton);
+ruckButton.click();
+assert.equal(selected.at(-1), ruck.id);
+console.log('Favorites UI, filters, conditioning search, selection, focus and failed save passed');
 dom.window.close();
