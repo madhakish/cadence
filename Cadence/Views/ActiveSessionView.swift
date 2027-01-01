@@ -86,6 +86,9 @@ struct ActiveSessionView: View {
     /// Begin timing. The one place a workout starts, so opening the logger to
     /// read the plan never logs elapsed time nobody trained.
     private func startWorkout() {
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        DeveloperRecorder.shared.record(.start)
+        #endif
         workoutClock.begin(for: session,
                            currentLift: currentOrFirst?.exercise?.name ?? "",
                            defaultRestSeconds: currentRestSeconds,
@@ -153,6 +156,9 @@ struct ActiveSessionView: View {
         do {
             try WorkoutCommandService.setStatus(status, of: set, context: context)
         } catch {
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            DeveloperRecorder.shared.record(.setFailed)
+            #endif
             PersistenceErrorCenter.shared.report(error, operation: status == .completed ? "Completing the set" : "Skipping the set", context: context)
             return
         }
@@ -163,6 +169,9 @@ struct ActiveSessionView: View {
     /// control, or the hold timer: move focus, arm rest by the shared rule,
     /// and say "logged" once.
     private func followVerdict(on set: SetEntry, in entry: SessionExercise, previous: SetStatus, status: SetStatus) {
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        if previous != status { DeveloperRecorder.shared.record(.setChanged) }
+        #endif
         if status == .planned { currentEntry = entry } else { focusAfterResolving(entry) }
         // A verdict changes the current set even when focus stays on the
         // same lift; the Lock Screen face must follow every time (#200).
@@ -355,6 +364,9 @@ struct ActiveSessionView: View {
             // Workout clock controls: pause/resume/reset the stopwatch, or end
             // the workout outright (Live Activity + timers) without banking —
             // previously the only way to stop the clock was Bank it.
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            ToolbarItem(placement: .topBarTrailing) { MarkIssueButton() }
+            #endif
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if isTimingThisSession {
@@ -674,9 +686,15 @@ struct ActiveSessionView: View {
     private func bankSession() {
         guard !banking else { return }
         banking = true
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        let bankStart = ContinuousClock.now
+        #endif
         do {
             summary = try SessionCompletion.finish(session, context: context,
                                                    healthTiming: workoutClock.healthTiming(for: session.id))
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            if let summary { DeveloperRecorder.shared.didBank(summary, since: bankStart) }
+            #endif
             // Same scoping as discard: banking a leftover session opened over
             // another running workout must not stop that workout's clock,
             // erase its durable record, or kill its rest countdown.
@@ -685,6 +703,9 @@ struct ActiveSessionView: View {
             }
             workoutClock.release(sessionID: session.id)
         } catch {
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            DeveloperRecorder.shared.record(.bankFailed, since: bankStart)
+            #endif
             banking = false
             bankErrorMessage = error.localizedDescription
             showBankError = true

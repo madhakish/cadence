@@ -189,6 +189,19 @@ redistribute it or publish a derivative work.
 
 Cadence is a training logbook, not a medical device and not a coach.
 
+## iPhone Developer Mode
+
+In a Debug build, open **Settings → Developer Mode** to start an in-memory
+trace. For a private Release build, add `CADENCE_DIAGNOSTICS` to the app
+target’s Active Compilation Conditions in your build invocation. The default
+Release and TestFlight configuration stays unchanged. See
+[Record a problem](docs/how-to/record-diagnostics.md) for coverage and privacy.
+
+Run `swift test --filter DiagnosticTraceTests` in `CadenceCore`. With Xcode,
+generate the project and run
+`VisualProofUITests/test28DeveloperModeCapturesCalculatorIssueAndClears`
+in the `CadenceVisualProof` scheme against its synthetic store.
+
 ## Focused developer workflows
 
 The repository includes two task-specific guides, loaded only when relevant:
