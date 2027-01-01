@@ -77,7 +77,7 @@ change(browser.querySelector('input[type=search]'), 'rucking');
 assert.match(browser.textContent, /Any equipment/);
 assert.equal(stars('Ruck').length, 0);
 browser = show();
-assert.doesNotMatch(browser.textContent, /hides timed cardio/);
+assert.doesNotMatch(browser.textContent, /hides timed cardio|null/);
 change(browser.querySelector('input[type=search]'), 'rucking');
 const ruckButton = [...browser.querySelectorAll('button')].find((b) => b.textContent === 'Ruck');
 assert.ok(ruckButton);

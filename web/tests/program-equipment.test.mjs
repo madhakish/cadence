@@ -89,7 +89,12 @@ for (const [exerciseName, weightLb, expected] of [
     sets: 1, targetSeconds: 420, capacityManaged: false }];
   const sessionID = await createSessionFromProgramDay(plan, plan.days[0]);
   const session = await db.Sessions.get(sessionID);
-  const [set] = session.exercises.find((e) => e.exerciseName === exerciseName).sets;
+  const entry = session.exercises.find((e) => e.exerciseName === exerciseName);
+  const [set] = entry.sets;
+  const authored = exerciseName === "Walk" ? 0 : weightLb;
+  assert.equal(entry.plannedWeightLb, authored);
+  assert.equal(entry.targetWeightLb, authored);
+  assert.equal(set.targetWeightLb, 0);
   assert.equal(set.weightLb, expected, exerciseName + " programmed load");
   assert.equal(set.plannedDurationSeconds, 420);
   assert.equal(set.status, "planned");

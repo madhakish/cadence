@@ -1314,11 +1314,12 @@ export function exerciseBrowser(exercises, { onSelect = null, availableOnly = fa
     search,
     ui.h("div", { class: "library-filters" },
       ui.h("label", {}, ui.h("span", { text: "Movement" }), movement),
-      ui.h("label", {}, ui.h("span", { text: "Equipment" }), equipment)),
-    equipmentPolicy === "freeWeightsOnly" ? ui.h("p", { class: "muted",
-      text: "This program hides timed cardio. Choose Any equipment in the program editor to include it." }) : null,
-    toolbar,
-    results);
+      ui.h("label", {}, ui.h("span", { text: "Equipment" }), equipment)));
+  if (equipmentPolicy === "freeWeightsOnly") {
+    wrap.append(ui.h("p", { class: "muted",
+      text: "This program hides timed cardio. Choose Any equipment in the program editor to include it." }));
+  }
+  wrap.append(toolbar, results);
   paint();
   return wrap;
 }

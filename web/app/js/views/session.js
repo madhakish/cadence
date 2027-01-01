@@ -2509,8 +2509,8 @@ export async function createSessionFromProgramDay(program, day) {
     const isTimed = ex?.type === "timed" || ex?.type === "conditioning";
     // [INV-RUCK-CARRIES-ITS-LOAD] Match ProgramSession on iOS. A timer
     // describes duration, but a pack or sled also has a load.
-    const carryLb = ex?.type === "conditioning" && C.cardioCarriesLoad(acc.exerciseName)
-      ? (weightLb > 0 ? weightLb : (C.cardioDefaultLoadLb(acc.exerciseName) ?? 0)) : 0;
+    const loadedCardio = ex?.type === "conditioning" && C.cardioCarriesLoad(acc.exerciseName);
+    const carryLb = loadedCardio ? (weightLb > 0 ? weightLb : (C.cardioDefaultLoadLb(acc.exerciseName) ?? 0)) : 0;
     const ordinarySets = acc.capacityManaged === false
       ? acc.sets : Math.max(1, Math.round(acc.sets * accessoryPercent / 100));
     // Recovery retains movement familiarity but not a full accessory session.
@@ -2544,7 +2544,8 @@ export async function createSessionFromProgramDay(program, day) {
     }
     exercises.push({ order: order++, exerciseName: acc.exerciseName, notes: "", phase: null,
       barId: barStamp(ex, bar),
-      targetWeightLb: isTimed ? 0 : acc.weightLb, plannedWeightLb: isTimed ? 0 : weightLb,
+      targetWeightLb: isTimed && !loadedCardio ? 0 : acc.weightLb,
+      plannedWeightLb: isTimed && !loadedCardio ? 0 : weightLb,
       plannedSets: effectiveSets, plannedReps: isTimed ? 1 : accReps,
       plannedDurationSeconds: isTimed ? (acc.targetSeconds || 30) : null,
       programRole: "accessory", programSlotId: acc.id, sets });
