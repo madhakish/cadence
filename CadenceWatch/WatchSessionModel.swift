@@ -122,23 +122,20 @@ final class WatchSessionModel: ObservableObject {
         #if DEBUG
         if isFixture {
             plan = WatchSessionModel.fixturePlan()
-            if ProcessInfo.processInfo.arguments.contains("--watch-fixture-continue") {
-                installJoinFixture()
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--watch-fixture-continue") || args.contains("--watch-fixture-after-end") {
+                installEndedFixture()
             }
+            if args.contains("--watch-fixture-continue") { installJoinFixture() }
         }
         #endif
         motion.onSamples = { [weak self] samples in self?.feed(samples) }
     }
 
     #if DEBUG
-    /// First request times out. On retry an old refusal arrives before
-    /// the correct answer, which already includes one completed set.
-    private func installJoinFixture() {
-        guard var snapshot = plan?.next else { return }
-        snapshot.exercises[0].sets[0].status = .completed
-        plan?.activeSessionID = "phone-fixture"
-        plan?.supportsJoinReplies = true
-        // The previous workout ended on iPhone after the last Watch ACK.
+    /// The previous workout ended on iPhone after the last Watch ACK.
+    private func installEndedFixture() {
+        guard let snapshot = plan?.next else { return }
         var previous = SyncEndpoint(device: .phone)
         _ = previous.start(sessionID: "previous", snapshot: snapshot, operationID: "start", now: snapshot.builtAt)
         let end = SyncSessionEnd(endedAt: snapshot.builtAt, operationIDs: [], health: .notWritten)
@@ -146,6 +143,15 @@ final class WatchSessionModel: ObservableObject {
         var delivered = SyncEndpoint(device: .watch)
         for op in previous.outbox { delivered.receive(op) }
         endpoint = delivered
+    }
+
+    /// First request times out. On retry an old refusal arrives before
+    /// the correct answer, which already includes one completed set.
+    private func installJoinFixture() {
+        guard var snapshot = plan?.next else { return }
+        snapshot.exercises[0].sets[0].status = .completed
+        plan?.activeSessionID = "phone-fixture"
+        plan?.supportsJoinReplies = true
         var expired: String?
         send = { [weak self] wire in
             guard let self, case .requestJoin(let id, let token) = wire else { return }
@@ -430,8 +436,22 @@ final class WatchSessionModel: ObservableObject {
 
     // MARK: Actions
 
+    /// The open workout can change while this screen is visible. Both
+    /// actions must protect undelivered edits and release a delivered end.
+    private func prepareForWorkout() -> Bool {
+        guard pendingJoin == nil else { return false }
+        finishIfDelivered()
+        if let endpoint {
+            if !endpoint.outbox.isEmpty { send(.operations(endpoint.outbox)) }
+            joinNotice = "Sync the previous workout with iPhone first."
+            return false
+        }
+        joinNotice = nil
+        return true
+    }
+
     func start() {
-        guard endpoint == nil, let snapshot = plan?.next else { return }
+        guard plan?.activeSessionID == nil, let snapshot = plan?.next, prepareForWorkout() else { return }
         send(.requestPlan)
         var endpoint = SyncEndpoint(device: .watch)
         guard let op = endpoint.start(sessionID: UUID().uuidString, snapshot: snapshot,
@@ -453,17 +473,7 @@ final class WatchSessionModel: ObservableObject {
 
     /// Continue the session the phone has open.
     func join() {
-        guard joiningSessionID == nil, let id = plan?.activeSessionID else { return }
-        // An end from iPhone can arrive after the final Watch ACK, including
-        // before relaunch. No further ACK will come to retire that endpoint.
-        finishIfDelivered()
-        if let endpoint {
-            // A previous end may still be waiting for its acknowledgement.
-            if !endpoint.outbox.isEmpty { send(.operations(endpoint.outbox)) }
-            joinNotice = "Sync the previous workout with iPhone first."
-            return
-        }
-        joinNotice = nil
+        guard let id = plan?.activeSessionID, prepareForWorkout() else { return }
         let request: WatchWire = plan?.supportsJoinReplies == true
             ? .requestJoin(sessionID: id, requestID: UUID().uuidString)
             : .join(sessionID: id)

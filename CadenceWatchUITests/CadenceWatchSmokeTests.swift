@@ -85,7 +85,7 @@ final class CadenceWatchSmokeTests: XCTestCase {
 
     func testStartLogASetRestAndEnd() {
         let app = XCUIApplication()
-        app.launchArguments = ["--watch-fixture"]
+        app.launchArguments = ["--watch-fixture", "--watch-fixture-after-end"]
         app.launch()
 
         let start = app.buttons["start"]
