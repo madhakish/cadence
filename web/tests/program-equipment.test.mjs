@@ -77,5 +77,23 @@ assert.ok([...document.querySelectorAll(".sheet")].at(-1).textContent.includes("
   "an unrelated same-name program cannot restrict an orphan session");
 logger.querySelector(".overlay-head button").click();
 await db.Sessions.del(orphanID);
-console.log("Equipment boundary applies to existing slots, cycle reverts, and preserves recorded work.");
+// [INV-RUCK-CARRIES-ITS-LOAD] A timed warm-up keeps its programmed pack.
+// Exercise type still matters. An ordinary walk must not inherit a load.
+const { createSessionFromProgramDay } = await import("../app/js/views/session.js");
+for (const [exerciseName, weightLb, expected] of [
+  ["Ruck", 30, 30], ["Ruck", 0, 20], ["Walk", 30, 0], ["Sled Pull", 45, 45], ["Sled Push", 0, 0],
+]) {
+  const plan = await db.Programs.get(id);
+  plan.equipmentPolicy = "any";
+  plan.days[0].accessories = [{ ...plan.days[0].accessories[0], exerciseName, weightLb,
+    sets: 1, targetSeconds: 420, capacityManaged: false }];
+  const sessionID = await createSessionFromProgramDay(plan, plan.days[0]);
+  const session = await db.Sessions.get(sessionID);
+  const [set] = session.exercises.find((e) => e.exerciseName === exerciseName).sets;
+  assert.equal(set.weightLb, expected, exerciseName + " programmed load");
+  assert.equal(set.plannedDurationSeconds, 420);
+  assert.equal(set.status, "planned");
+  await db.Sessions.del(sessionID);
+}
+console.log("Equipment policy, recorded work and conditioning loads passed.");
 dom.window.close();

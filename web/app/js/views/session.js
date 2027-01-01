@@ -2507,6 +2507,10 @@ export async function createSessionFromProgramDay(program, day) {
     const ex = exMap.get(acc.exerciseName);
     const weightLb = neat(acc.weightLb, ex, false);
     const isTimed = ex?.type === "timed" || ex?.type === "conditioning";
+    // [INV-RUCK-CARRIES-ITS-LOAD] Match ProgramSession on iOS. A timer
+    // describes duration, but a pack or sled also has a load.
+    const carryLb = ex?.type === "conditioning" && C.cardioCarriesLoad(acc.exerciseName)
+      ? (weightLb > 0 ? weightLb : (C.cardioDefaultLoadLb(acc.exerciseName) ?? 0)) : 0;
     const ordinarySets = acc.capacityManaged === false
       ? acc.sets : Math.max(1, Math.round(acc.sets * accessoryPercent / 100));
     // Recovery retains movement familiarity but not a full accessory session.
@@ -2526,7 +2530,7 @@ export async function createSessionFromProgramDay(program, day) {
       C.hasLoadStep(acc.incrementLb, ex)).current;
     const sets = [];
     for (let i = 0; i < effectiveSets; i += 1) {
-      const set = mkSet(i, isTimed ? 0 : weightLb, isTimed ? 1 : accReps, {
+      const set = mkSet(i, isTimed ? carryLb : weightLb, isTimed ? 1 : accReps, {
         perSide: ex && ex.isUnilateral, unit,
         targetWeightLb: isTimed ? 0 : acc.weightLb, plannedWeightLb: isTimed ? 0 : weightLb,
         plannedReps: isTimed ? 1 : accReps,

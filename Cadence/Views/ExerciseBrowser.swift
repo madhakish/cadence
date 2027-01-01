@@ -91,31 +91,39 @@ struct ExerciseBrowser: View {
         typeFilter = nil
     }
 
+    private var searchBar: some View {
+        HStack {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Search exercises", text: $search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($searchFocused)
+                .onSubmit { searchFocused = false }
+                .accessibilityLabel("Search exercises")
+                .accessibilityIdentifier("exercise-search")
+            if !search.isEmpty {
+                Button { search = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 48)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal)
+        .padding(.vertical, 6)
+        .background(Theme.background)
+    }
+
     var body: some View {
         let visible = visibleExercises
         List {
-            Section {
-                HStack(alignment: .top) {
-                    TextField("Name, equipment or movement", text: $search, axis: .vertical)
-                        .lineLimit(1...3)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.search)
-                        .focused($searchFocused)
-                        .onSubmit { searchFocused = false }
-                        .accessibilityLabel("Search exercises")
-                        .accessibilityIdentifier("exercise-search")
-                    if !search.isEmpty {
-                        Button { search = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .frame(minHeight: 44)
-            }
             Section {
                 Menu {
                     Picker("Movement", selection: $movementFilter) {
@@ -143,6 +151,12 @@ struct ExerciseBrowser: View {
                 .accessibilityLabel("Equipment")
                 .accessibilityValue(typeFilter?.rawValue ?? "All equipment")
                 .accessibilityIdentifier("exercise-equipment-filter")
+                if equipmentPolicy == .freeWeightsOnly {
+                    Label("This program hides timed cardio. Choose Any equipment in Edit program to include it.",
+                          systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 if isFiltering, !visible.isEmpty {
                     Button("Clear filters") { clearFilters() }
                 }
@@ -200,6 +214,7 @@ struct ExerciseBrowser: View {
                 }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { searchBar }
         .listStyle(.plain)
         .themeListBackground()
         .listSectionSpacing(.compact)

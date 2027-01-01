@@ -21,6 +21,24 @@ final class ExerciseSearchTests: XCTestCase {
         }
     }
 
+    func testConditioningSearchUsesCommonNamesAlongsidePersonalAliases() {
+        func matches(_ query: String, _ name: String, type: String = "conditioning") -> Bool {
+            ExerciseSearch.matches(
+                query, name: name, movementGroup: "conditioning",
+                movementPatternName: "Easy aerobic", exerciseType: type, aliases: ["Gym circuit"]
+            )
+        }
+
+        for (query, name) in [(" RUCKING ", "Ruck"), ("treadmill", "Walk"), ("treadmill run", "Run"),
+                              ("StairMaster", "Stair Climber"), ("stair master", "Stair Climber"),
+                              ("stair stepper", "Stair Climber"), ("gym circuit", "Walk")] {
+            XCTAssertTrue(matches(query, name), "\(query) should find \(name)")
+        }
+        XCTAssertFalse(matches("treadmill", "Monster Walk"))
+        XCTAssertFalse(matches("rucking", "Ruck", type: "barbell"))
+        XCTAssertFalse(matches("stairmaster", "Walk"))
+    }
+
     func testEmptyAndDiacriticInsensitiveQueries() {
         XCTAssertTrue(ExerciseSearch.matches(
             "  ", name: "Press", movementGroup: "press",

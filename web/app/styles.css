@@ -555,6 +555,8 @@ details.settings-group[open] > summary .settings-group-mark::before { content: "
 .eyebrow.accent { color: var(--accent); }
 .library-hero { padding: 4px 4px 12px; }
 .library-hero .display { margin: 4px 0 0; font-size: var(--display); font-weight: 800; letter-spacing: -.025em; line-height: 1.05; }
+.exercise-browser > input[type="search"] { position: sticky; top: 0; z-index: 1; }
+.exercise-browser :is(button, select, summary) { scroll-margin-top: 4rem; }
 .library-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 4px; }
 .library-filters label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .library-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; margin: 4px 0 6px; }
