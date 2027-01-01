@@ -3528,9 +3528,19 @@ export function exerciseMatchesMovement(exercise, selected) {
   return !selected || exercise.movementPattern === selected || exercise.secondaryMovementPattern === selected;
 }
 
+// Search hints only. Personal aliases and import identity stay unchanged.
+const conditioningSearchTerms = new Map([
+  ["Ruck", ["rucking", "weighted walk"]],
+  ["Walk", ["treadmill walk", "walking"]],
+  ["Run", ["treadmill run"]],
+  ["Stair Climber", ["stairmaster", "stair master", "stair stepper"]],
+]);
+
 export function exerciseMatchesSearch(exercise, query) {
   const term = normalizedExerciseSearchText(query).trim();
   if (!term) return true;
+  if (exercise?.type === "conditioning"
+      && conditioningSearchTerms.get(exercise.name)?.some((hint) => hint.includes(term))) return true;
   return [exercise?.name, exercise?.movementGroup,
     movementPatternName(exercise?.movementPattern), exercise?.type,
     ...(exercise?.aliases || []), ...(exercise?.strategyTags || [])]

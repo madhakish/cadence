@@ -25,6 +25,20 @@ prescribed set, including per-hand weights and assistance.
 Off-program work: **Blank session** logs anything; standalone tracked
 lifts appear under "Next up" with their own suggestions.
 
+## Add a timed warm-up
+
+Use **Add exercise** for a single workout. For a recurring warm-up, open the
+program day and use **Add accessory**. Choose one set, set the duration and
+select **Easy** effort.
+
+Search for **rucking** to find **Ruck**, **treadmill** to find **Walk** or
+**Run**, or **StairMaster** to find **Stair Climber**. If timed cardio is
+hidden, set the program's **Equipment** to **Any equipment**. Clearing the
+picker filters alone leaves the program restriction in place.
+
+Cadence lists accessories after lifts. Open the warm-up first or use **Move up**
+in the session to put it above the lifts. Moving it affects only that workout.
+
 ## During the session
 
 - **Time planks and other holds.** Tap **Start** beside a planned timed set.

@@ -64,7 +64,10 @@ on native and web. Set it up from your existing program's editor.
 Fresh installs contain a searchable, categorized library of 141 generic
 strength, accessory, bodyweight, Olympic, and conditioning exercises plus a
 default gym. Existing installs receive missing generic definitions without
-overwriting their edits.
+overwriting their edits. The exercise picker keeps search visible and matches
+common conditioning terms like treadmill, rucking and StairMaster. See
+[Add a timed warm-up](docs/how-to/run-a-training-day.md#add-a-timed-warm-up).
+
 No workout history, body metrics, health signals, program state, or personal
 starting weights ship in the repository. Program-style templates are optional
 starting points and remain editable before the first session.
