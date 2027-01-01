@@ -151,8 +151,13 @@ struct StartView: View {
                 if model.plan?.activeSessionID != nil {
                     Text("A session is open on your iPhone")
                         .font(.headline.weight(.heavy).width(.condensed)).multilineTextAlignment(.center)
-                    Button("Continue") { model.join() }
-                        .buttonStyle(.act)
+                    Button(model.joiningSessionID != nil ? "Connecting…" : model.joinNotice == nil ? "Continue" : "Retry") {
+                        model.join()
+                    }
+                    .buttonStyle(.act)
+                    .disabled(model.joiningSessionID != nil)
+                    .accessibilityIdentifier("continueSession")
+                    .accessibilityHint("Joins the workout already open on iPhone")
                 } else if let next = model.plan?.next {
                     VStack(spacing: 2) {
                         Text(next.title)
@@ -173,6 +178,12 @@ struct StartView: View {
                         .font(.headline.weight(.heavy).width(.condensed)).multilineTextAlignment(.center)
                     Text("Your next program day appears here once the phone has planned it.")
                         .font(.footnote).foregroundStyle(Forge.steel).multilineTextAlignment(.center)
+                }
+                if let notice = model.joinNotice {
+                    Text(notice)
+                        .font(.footnote).foregroundStyle(.orange)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("joinNotice")
                 }
                 Toggle("Record wrist motion", isOn: $motion.isEnabled)
                     .font(.footnote)

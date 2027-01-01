@@ -477,6 +477,25 @@ public struct SyncEndpoint: Codable, Hashable, Sendable {
         outbox.removeAll { $0.seq <= ack.throughSeq }
     }
 
+    /// Continue is only for the current, open phone workout. The first join
+    /// can replay the outbox. Once the start has been acknowledged, preserve
+    /// the original stamps, tombstones and sequence cursors in a watch copy.
+    public func joinResult(sessionID: String, startedAt: Date) -> WatchJoinResult {
+        // A Watch that previously authored edits might still have undelivered
+        // work, even if its ACK for the original start never reached us.
+        guard device == .phone, let replica, replica.sessionID == sessionID,
+              replica.startedBy == .phone, replica.ended.value == nil,
+              replica.pending.isEmpty, replica.acknowledgement(for: .watch).throughSeq == 0
+        else { return .unavailable }
+        if let first = outbox.first, first.seq == 1, case .sessionStarted = first.payload {
+            return .start(outbox)
+        }
+        var peer = SyncEndpoint(device: .watch)
+        peer.replica = replica
+        peer.clock = clock
+        return .resume(peer, startedAt: startedAt)
+    }
+
     /// The operations `sessionEnded` must list: everything not yet
     /// acknowledged. An acknowledged operation has already been processed by
     /// the other device, so the end barrier does not need it.

@@ -17,6 +17,7 @@ final class PhoneWatchLink: NSObject {
     private var saveObserver: NSObjectProtocol?
     private var restObserver: NSObjectProtocol?
     private var capturing = false
+    private var publishedOpenID: String?
 
     func activate(container: ModelContainer) {
         self.container = container
@@ -49,7 +50,12 @@ final class PhoneWatchLink: NSObject {
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
               let plan = try? makePlan(context: container.mainContext, container: container),
               let message = try? WatchWire.plan(plan).dictionary() else { return }
-        try? session.updateApplicationContext(message)
+        do {
+            try session.updateApplicationContext(message)
+            publishedOpenID = plan.activeSessionID
+        } catch {
+            // A reachable watch can still receive the live update below.
+        }
         if session.isReachable { session.sendMessage(message, replyHandler: nil) { _ in } }
     }
 
@@ -69,8 +75,7 @@ final class PhoneWatchLink: NSObject {
            let day = program.nextDay {
             next = try? WatchSessionSync.plannedSnapshot(program: program, day: day, container: container, builtAt: now)
         }
-        let open = try context.fetch(FetchDescriptor<WorkoutSession>(
-            predicate: #Predicate { !$0.isCompleted }, sortBy: [SortDescriptor(\.date, order: .reverse)])).first
+        let open = try openSessions(context).first
         var modality: WorkoutModality?
         if let next {
             let library = try context.fetch(FetchDescriptor<Exercise>())
@@ -82,8 +87,15 @@ final class PhoneWatchLink: NSObject {
         }
         var plan = WatchPlan(next: next, activeSessionID: open?.id, settings: watchSettings, sentAt: now,
                              nextModality: modality)
+        plan.supportsJoinReplies = true
         plan.signatures = MotionRecordingStore.autocompleteState()?.signatures
         return plan
+    }
+
+    private func openSessions(_ context: ModelContext) throws -> [WorkoutSession] {
+        try context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { !$0.isCompleted },
+            sortBy: [SortDescriptor(\.date, order: .reverse), SortDescriptor(\.id)]))
     }
 
     // MARK: Messages from the watch
@@ -93,14 +105,15 @@ final class PhoneWatchLink: NSObject {
         switch wire {
         case .operations(let ops): apply(ops, context: context)
         case .requestPlan: pushPlan()
-        case .join(let id): join(sessionID: id, context: context)
+        case .join(let id): join(sessionID: id, requestID: nil, context: context)
+        case .requestJoin(let id, let token): join(sessionID: id, requestID: token, context: context)
         case .ack(let ack):
             guard let session = try? find(ack.sessionID, context: context),
                   var endpoint = try? WatchSessionSync.endpoint(of: session) else { return }
             endpoint.acknowledge(ack)
             try? WatchSessionSync.store(endpoint, in: session)
             _ = PersistenceErrorCenter.shared.save(context, operation: "Recording what the watch received")
-        case .plan, .recordingStored:
+        case .plan, .recordingStored, .joinReply:
             break
         }
     }
@@ -169,9 +182,22 @@ final class PhoneWatchLink: NSObject {
 
     /// The watch's Continue: share the phone's open session. The phone becomes
     /// its starter, so the watch receives a `sessionStarted` it can build from.
-    private func join(sessionID: String, context: ModelContext) {
-        guard let session = try? find(sessionID, context: context), !session.isCompleted else { return }
+    private func join(sessionID: String, requestID: String?, context: ModelContext) {
+        func reply(_ result: WatchJoinResult) {
+            if let requestID {
+                send(.joinReply(requestID: requestID, result: result))
+            } else if case .start(let ops) = result {
+                send(.operations(ops))
+            }
+        }
         do {
+            // A stale Continue must not join an older workout or redirect
+            // the tap to a new workout the user has not seen yet.
+            guard let session = try openSessions(context).first, session.id == sessionID else {
+                reply(.unavailable)
+                pushPlan()
+                return
+            }
             var endpoint: SyncEndpoint
             if let existing = try WatchSessionSync.endpoint(of: session) {
                 endpoint = existing
@@ -184,9 +210,13 @@ final class PhoneWatchLink: NSObject {
             }
             _ = WatchSessionSync.captureLocalEdits(of: session, into: &endpoint, now: .now)
             try WatchSessionSync.store(endpoint, in: session)
-            _ = PersistenceErrorCenter.shared.save(context, operation: "Sharing your session with the watch")
-            send(.operations(endpoint.outbox))
+            guard PersistenceErrorCenter.shared.save(context, operation: "Sharing your session with the watch") else {
+                reply(.unavailable)
+                return
+            }
+            reply(endpoint.joinResult(sessionID: sessionID, startedAt: session.date))
         } catch {
+            reply(.unavailable)
             PersistenceErrorCenter.shared.message = "Cadence couldn't share this session with your watch: "
                 + error.localizedDescription
         }
@@ -197,7 +227,10 @@ final class PhoneWatchLink: NSObject {
         guard !capturing, let context = container?.mainContext else { return }
         capturing = true
         defer { capturing = false }
-        guard let open = try? context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { !$0.isCompleted })) else { return }
+        guard let open = try? openSessions(context) else { return }
+        // Opening, discarding and finishing a phone-only workout also change
+        // Continue. Ordinary set edits do not need another plan build.
+        if open.first?.id != publishedOpenID { pushPlan() }
         for session in open where session.syncStateData != nil {
             guard var endpoint = try? WatchSessionSync.endpoint(of: session) else { continue }
             let ops = WatchSessionSync.captureLocalEdits(of: session, into: &endpoint, now: .now)
@@ -255,8 +288,12 @@ final class PhoneWatchLink: NSObject {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         if session.isReachable { session.sendMessage(message, replyHandler: nil) { _ in } }
-        if case .operations = wire { session.transferUserInfo(message) }
-        else if !session.isReachable { session.transferUserInfo(message) }
+        switch wire {
+        case .operations, .joinReply:
+            session.transferUserInfo(message)
+        default:
+            if !session.isReachable { session.transferUserInfo(message) }
+        }
     }
 }
 

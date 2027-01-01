@@ -66,6 +66,23 @@ final class CadenceWatchSmokeTests: XCTestCase {
         return summary
     }
 
+    func testContinueIgnoresOldPhoneWorkoutAndRetriesIntoFirstUnfinishedSet() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--watch-fixture", "--watch-fixture-continue"]
+        app.launch()
+        let button = app.buttons["continueSession"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        XCTAssertTrue(app.staticTexts["joinNotice"].waitForExistence(timeout: 25))
+        XCTAssertFalse(app.staticTexts["setPosition"].exists)
+        XCTAssertEqual(button.label, "Retry")
+        button.tap()
+        let position = app.staticTexts["setPosition"]
+        XCTAssertTrue(position.waitForExistence(timeout: 10))
+        XCTAssertEqual(position.label, "Set 2 of 2")
+        XCTAssertFalse(app.buttons["start"].exists)
+    }
+
     func testStartLogASetRestAndEnd() {
         let app = XCUIApplication()
         app.launchArguments = ["--watch-fixture"]
