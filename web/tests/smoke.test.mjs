@@ -4681,13 +4681,6 @@ ok(csv.split("\n")[0].startsWith("date,exercise,set_index"), "csv header");
     db.validateBackup(withWood(() => {}));
     ok(true, "the canonical activity shape still validates");
 
-    await history.render(host()); await tick();
-    [...host().querySelectorAll(".seg button")].find((button) => button.textContent === "Log")?.click();
-    // The mode change reads IndexedDB and rebuilds the log asynchronously.
-    await waitFor(() => host().querySelector(".activity-year")?.textContent.includes("340strikes"));
-    ok(host().querySelector(".activity-year")?.textContent.includes("340strikes"),
-      "the current-year activity summary includes recorded estimated strikes");
-
     // An edit to the facts alone is visible to the named-restore preview,
     // so it can never be refused as "nothing to restore"
     // [INV-WOOD-WORK-ROUND-TRIPS].
@@ -4697,6 +4690,23 @@ ok(csv.split("\n")[0].startsWith("date,exercise,set_index"), "csv header");
       "editing only the activity facts previews the session as changed");
     ok(!preview.sessions.some((d) => d.id !== woodID && d.status !== "unchanged"),
       "the activity signature leaves every other session unchanged");
+
+    // History filters by local calendar year. Move only the UI copy into
+    // this year. The restore below returns to the original frozen dates.
+    const thisYear = withWood((s) => {
+      const start = new Date(s.date);
+      const duration = new Date(s.completedAt) - start;
+      start.setFullYear(new Date().getFullYear());
+      s.date = start.toISOString();
+      s.completedAt = new Date(start.getTime() + duration).toISOString();
+    });
+    await db.importBundle(thisYear, { createCheckpoint: false });
+    await history.render(host()); await tick();
+    [...host().querySelectorAll(".seg button")].find((button) => button.textContent === "Log")?.click();
+    // The mode change reads IndexedDB and rebuilds the log asynchronously.
+    await waitFor(() => host().querySelector(".activity-year")?.textContent.includes("340strikes"));
+    ok(host().querySelector(".activity-year")?.textContent.includes("340strikes"),
+      "the current-year activity summary includes recorded estimated strikes");
 
     // The version label never drops facts the bundle carries.
     const relabelled = withWood(() => {});
