@@ -1708,6 +1708,40 @@ final class VisualProofUITests: XCTestCase {
         }
     }
 
+    func test28DeveloperModeCapturesCalculatorIssueAndClears() {
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(element("settings-screen").waitForExistence(timeout: 10))
+        let open = element("diagnostics-open")
+        revealRootListRows([open])
+        open.tap()
+        let start = element("diagnostics-start")
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("diagnostics-mark").exists)
+        start.tap()
+        XCTAssertTrue(element("diagnostics-stop").waitForExistence(timeout: 5))
+
+        app.buttons["plate-calculator-button"].firstMatch.tap()
+        let reverse = app.segmentedControls.buttons["On the bar"]
+        XCTAssertTrue(reverse.waitForExistence(timeout: 5))
+        reverse.tap()
+        let bar = app.navigationBars["Plates"]
+        bar.buttons["diagnostics-mark"].tap()
+        bar.swipeDown()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+        element("diagnostics-stop").tap()
+        element("diagnostics-review").tap()
+        let report = element("diagnostics-report")
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+        XCTAssertTrue(report.label.contains("On the bar selected"))
+        XCTAssertTrue(report.label.contains("Issue marked"))
+        capture("developer-mode-report-iphone")
+        app.navigationBars["Diagnostic report"].buttons.firstMatch.tap()
+        app.buttons["Clear recording"].tap()
+        app.buttons["Delete recording"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertFalse(element("diagnostics-review").exists)
+    }
+
     private func capture(_ name: String) {
         // XCTest can finish a tap before a disclosure's painted transition.
         // The earlier proof caught ghosted rows; settle only the screenshot,

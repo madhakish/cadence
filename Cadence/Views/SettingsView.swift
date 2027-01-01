@@ -332,6 +332,16 @@ struct SettingsView: View {
                         SettingsGroupLabel(title: "Data, import, export & backup", value: nil)
                     }
                 }
+                #if DEBUG || CADENCE_DIAGNOSTICS
+                Section {
+                    NavigationLink {
+                        DeveloperModeView()
+                    } label: {
+                        Label("Developer Mode", systemImage: "waveform.path.ecg")
+                    }
+                    .accessibilityIdentifier("diagnostics-open")
+                }
+                #endif
         }
         .listStyle(.plain)
         .themeListBackground()

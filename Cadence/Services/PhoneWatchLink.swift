@@ -107,6 +107,9 @@ final class PhoneWatchLink: NSObject {
 
     private func apply(_ ops: [SyncOperation], context: ModelContext) {
         for (sessionID, group) in Dictionary(grouping: ops, by: \.sessionID) {
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            let processingStart = ContinuousClock.now
+            #endif
             do {
                 var session = try find(sessionID, context: context)
                 var endpoint = try session.flatMap { try WatchSessionSync.endpoint(of: $0) }
@@ -118,7 +121,13 @@ final class PhoneWatchLink: NSObject {
                 for op in group.sorted(by: { ($0.device.rawValue, $0.seq) < ($1.device.rawValue, $1.seq) }) {
                     endpoint.receive(op)
                 }
-                guard let replica = endpoint.replica else { waiting[sessionID] = endpoint; continue }
+                guard let replica = endpoint.replica else {
+                    waiting[sessionID] = endpoint
+                    #if DEBUG || CADENCE_DIAGNOSTICS
+                    DeveloperRecorder.shared.record(.watchWaiting)
+                    #endif
+                    continue
+                }
                 waiting[sessionID] = nil
                 if session == nil {
                     let startedAt = group.first { if case .sessionStarted = $0.payload { return true } else { return false } }?
@@ -156,11 +165,19 @@ final class PhoneWatchLink: NSObject {
                     }
                 }
                 try WatchSessionSync.store(endpoint, in: session)
-                _ = PersistenceErrorCenter.shared.save(context, operation: "Saving sets from your watch")
+                let saved = PersistenceErrorCenter.shared.save(context, operation: "Saving sets from your watch")
+                #if DEBUG || CADENCE_DIAGNOSTICS
+                DeveloperRecorder.shared.record(saved ? .watchSaved : .watchSaveFailed, since: processingStart)
+                #else
+                _ = saved
+                #endif
                 send(.ack(replica.acknowledgement(for: .watch)))
                 if !outgoing.isEmpty { send(.operations(outgoing)) }
                 if try WatchSessionBanking.bankIfReady(session, context: context) != nil { pushPlan() }
             } catch {
+                #if DEBUG || CADENCE_DIAGNOSTICS
+                DeveloperRecorder.shared.record(.watchFailed, since: processingStart)
+                #endif
                 PersistenceErrorCenter.shared.message = "Cadence couldn't apply changes from your watch: "
                     + error.localizedDescription
             }

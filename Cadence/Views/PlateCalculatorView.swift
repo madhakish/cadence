@@ -119,12 +119,24 @@ struct PlateCalculatorView: View {
         .navigationBarTitleDisplayMode(.inline)
         .listSectionSpacing(.compact)
         .toolbar {
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            ToolbarItem(placement: .primaryAction) { MarkIssueButton() }
+            #endif
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("Done") { targetFieldFocused = false }
                     .accessibilityIdentifier("plate-target-done")
             }
         }
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        .onAppear { DeveloperRecorder.shared.record(.platesOpened) }
+        .onChange(of: mode) { _, mode in
+            DeveloperRecorder.shared.record(mode == .target ? .target : .reverse)
+        }
+        .onChange(of: showExpandedBar) { _, expanded in
+            if expanded { DeveloperRecorder.shared.record(.inspected) }
+        }
+        #endif
         .onAppear {
             if !referenceInitialized { referenceUnit = preferredUnit; referenceInitialized = true }
             if targetText.isEmpty { targetUnit = preferredUnit }
@@ -380,6 +392,9 @@ struct PlateCalculatorView: View {
     private func setReverseCount(_ count: Int, for plate: Plate) {
         let key = plate.exactKey
         let previous = reverseCounts[key] ?? 0
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        if previous != count { DeveloperRecorder.shared.record(.countChanged) }
+        #endif
         reverseCounts[key] = count
         if previous == 0, count > 0, !reverseOrder.contains(key) {
             reverseOrder.append(key)
@@ -389,6 +404,9 @@ struct PlateCalculatorView: View {
     }
 
     private func moveReversePlate(id: String, by offset: Int) {
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        DeveloperRecorder.shared.record(.reordered)
+        #endif
         reverseOrder = PlateMath.movedVisiblePlateIDs(
             id: id,
             by: offset,

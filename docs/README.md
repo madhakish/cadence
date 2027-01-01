@@ -30,6 +30,7 @@ section that matches what you're trying to do.
 - [Edit a program mid-cycle](how-to/edit-a-program-mid-cycle.md)
 - [Declare a training break](how-to/declare-a-training-break.md)
 - [Log ad-hoc work like wood splitting](how-to/log-ad-hoc-work.md)
+- [Record a problem in Developer Mode (iPhone debug builds)](how-to/record-diagnostics.md)
 - [Back up and restore your data](how-to/back-up-and-restore.md)
 
 ## Reference — look something up

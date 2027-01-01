@@ -49,6 +49,9 @@ struct RootView: View {
 
     var body: some View {
         tabs
+        #if DEBUG || CADENCE_DIAGNOSTICS
+        .background { DiagnosticSampler().allowsHitTesting(false).accessibilityHidden(true) }
+        #endif
         .sheet(isPresented: $showPlateCalc) {
             NavigationStack { PlateCalculatorView() }
         }
@@ -57,6 +60,9 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .watchRestChanged)) { note in
             guard let change = note.object as? RestTimer.Change else { return }
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            DeveloperRecorder.shared.record(.watchRest)
+            #endif
             restTimer.adopt(change.state, exerciseName: change.exerciseName)
         }
         .task {
@@ -150,6 +156,9 @@ struct RootView: View {
     /// this, so a widget opening a workout is not second-guessed.
     private var tabSelection: Binding<Int> {
         Binding(get: { selection }, set: { tapped in
+            #if DEBUG || CADENCE_DIAGNOSTICS
+            DeveloperRecorder.shared.record(.tab)
+            #endif
             if tapped == 0 { returnToToday() } else { selection = tapped }
         })
     }
