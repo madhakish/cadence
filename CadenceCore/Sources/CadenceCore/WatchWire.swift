@@ -52,6 +52,8 @@ public struct WatchPlan: Codable, Hashable, Sendable {
     /// An open phone session the watch can join, with its operations so far.
     public var active: SyncSessionSnapshot?
     public var activeSessionID: String?
+    /// Older phones answer a join with untagged operations.
+    public var supportsJoinReplies: Bool?
     public var settings: WatchSettings
     public var sentAt: Date
     /// The planned day's `WorkoutClassification`, so the watch's workout takes
@@ -79,15 +81,26 @@ public struct WatchPlan: Codable, Hashable, Sendable {
     }
 }
 
+public enum WatchJoinResult: Codable, Hashable, Sendable {
+    case start([SyncOperation])
+    /// The phone already discarded the acknowledged start. Preserve the
+    /// original stamps and sequence cursors in a copy for the Watch.
+    case resume(SyncEndpoint, startedAt: Date)
+    case unavailable
+}
+
 public enum WatchWire: Codable, Hashable, Sendable {
     case operations([SyncOperation])
     case ack(SyncAck)
     case plan(WatchPlan)
     /// The watch asks for a fresh plan at Start when the phone is reachable.
     case requestPlan
-    /// The watch joins the session the phone has open: the phone answers with
-    /// every operation of that session so far, starting with its start.
+    /// Keep the original message for mixed-version pairs.
     case join(sessionID: String)
+    /// Only the current tap may open a session, even after a timeout and
+    /// retry of the same workout over two different delivery channels.
+    case requestJoin(sessionID: String, requestID: String)
+    case joinReply(requestID: String, result: WatchJoinResult)
     /// The phone stored a motion recording; the watch may delete its copy.
     case recordingStored(recordingID: String)
 

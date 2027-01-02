@@ -37,6 +37,16 @@ final class WatchSessionModel: ObservableObject {
     /// Shown after ending until the next session starts.
     @Published private(set) var summary: Summary?
     @Published private(set) var isEnding = false
+    @Published private(set) var pendingJoin: WatchWire?
+    var joiningSessionID: String? {
+        switch pendingJoin {
+        case .requestJoin(let id, _), .join(let id): return id
+        default: return nil
+        }
+    }
+    @Published private(set) var joinNotice: String?
+    private var joinTimeout: Task<Void, Never>?
+    private var earlyPhoneEdits: [SyncOperation] = []
 
     let recorder = WorkoutRecorder()
     let motion = MotionRecorder()
@@ -110,12 +120,55 @@ final class WatchSessionModel: ObservableObject {
             sessionStartedAt = stored.sessionStartedAt
         }
         #if DEBUG
-        if isFixture { plan = WatchSessionModel.fixturePlan() }
+        if isFixture {
+            plan = WatchSessionModel.fixturePlan()
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("--watch-fixture-continue") || args.contains("--watch-fixture-after-end") {
+                installEndedFixture()
+            }
+            if args.contains("--watch-fixture-continue") { installJoinFixture() }
+        }
         #endif
         motion.onSamples = { [weak self] samples in self?.feed(samples) }
     }
 
     #if DEBUG
+    /// The previous workout ended on iPhone after the last Watch ACK.
+    private func installEndedFixture() {
+        guard let snapshot = plan?.next else { return }
+        var previous = SyncEndpoint(device: .phone)
+        _ = previous.start(sessionID: "previous", snapshot: snapshot, operationID: "start", now: snapshot.builtAt)
+        let end = SyncSessionEnd(endedAt: snapshot.builtAt, operationIDs: [], health: .notWritten)
+        _ = previous.issue(.sessionEnded(end), operationID: "end", now: snapshot.builtAt)
+        var delivered = SyncEndpoint(device: .watch)
+        for op in previous.outbox { delivered.receive(op) }
+        endpoint = delivered
+    }
+
+    /// First request times out. On retry an old refusal arrives before
+    /// the correct answer, which already includes one completed set.
+    private func installJoinFixture() {
+        guard var snapshot = plan?.next else { return }
+        snapshot.exercises[0].sets[0].status = .completed
+        plan?.activeSessionID = "phone-fixture"
+        plan?.supportsJoinReplies = true
+        var expired: String?
+        send = { [weak self] wire in
+            guard let self, case .requestJoin(let id, let token) = wire else { return }
+            guard let prior = expired else {
+                expired = token
+                var old = SyncEndpoint(device: .phone)
+                _ = old.start(sessionID: "old-fixture", snapshot: snapshot, operationID: "old", now: snapshot.builtAt)
+                self.receive(.operations(old.outbox))
+                return
+            }
+            self.receive(.joinReply(requestID: prior, result: .unavailable))
+            var phone = SyncEndpoint(device: .phone)
+            _ = phone.start(sessionID: id, snapshot: snapshot, operationID: "start", now: snapshot.builtAt)
+            self.receive(.joinReply(requestID: token, result: phone.joinResult(sessionID: id, startedAt: snapshot.builtAt)))
+        }
+    }
+
     static func fixturePlan(now: Date = Date()) -> WatchPlan {
         let metric = ProcessInfo.processInfo.arguments.contains("--watch-fixture-metric")
         let bench = SyncCatalogExercise(exerciseID: "fixture-bench", name: metric ? "Close-Grip Bench Press" : "Bench Press")
@@ -285,39 +338,120 @@ final class WatchSessionModel: ObservableObject {
     func receive(_ wire: WatchWire) {
         switch wire {
         case .plan(let plan):
+            // A delayed application context can trail a newer live message.
+            if let current = self.plan, current.sentAt > plan.sentAt { return }
+            if self.plan?.activeSessionID != plan.activeSessionID {
+                joinNotice = nil
+                joinFailed("The iPhone workout changed. Check the phone before continuing.")
+            }
             self.plan = plan
             healthSetting = SyncHealthSetting(enabled: plan.settings.healthKitEnabled, receivedAt: Date())
         case .operations(let ops):
-            guard var endpoint = endpoint ?? joiningEndpoint(for: ops) else { return }
+            guard var endpoint else {
+                guard let id = joiningSessionID else { return }
+                let matching = ops.filter { $0.sessionID == id && $0.device == .phone }
+                // Set edits can outrun either join reply. Only a legacy
+                // phone can bootstrap a join with untagged operations.
+                earlyPhoneEdits.append(contentsOf: matching.filter { $0.seq > 1 })
+                if case .join = pendingJoin { acceptStart(matching) }
+                return
+            }
             let previousRest = endpoint.replica?.rest.stamp
             for op in ops { endpoint.receive(op) }
             if endpoint.replica?.rest.stamp != previousRest { autoLoggedSetID = nil }
             self.endpoint = endpoint
-            if let replica = endpoint.replica { send(.ack(replica.acknowledgement(for: .phone))) }
+            if save(), let replica = endpoint.replica { send(.ack(replica.acknowledgement(for: .phone))) }
+            return
+        case .joinReply(let token, let result):
+            guard case .requestJoin(_, let current) = pendingJoin, current == token else { return }
+            switch result {
+            case .start(let ops): acceptStart(ops)
+            case .resume(let peer, let startedAt): acceptJoin(peer, startedAt: startedAt)
+            case .unavailable: joinFailed("Can’t join this workout. Keep logging on iPhone.")
+            }
+            return
         case .ack(let ack):
             endpoint?.acknowledge(ack)
             finishIfDelivered()
         case .recordingStored(let id):
             MotionRecorder.discard(recordingID: id)
-        case .requestPlan, .join:
+        case .requestPlan, .join, .requestJoin:
             break
         }
         save()
     }
 
-    /// Operations for a session this watch has not started arrive after a
-    /// Continue: the phone's session begins with its own `sessionStarted`.
-    private func joiningEndpoint(for ops: [SyncOperation]) -> SyncEndpoint? {
-        guard let first = ops.first, case .sessionStarted = first.payload, first.device == .phone else { return nil }
-        sessionStartedAt = first.timestamp
-        motion.start(sessionID: first.sessionID)
-        return SyncEndpoint(device: .watch)
+    private func acceptStart(_ ops: [SyncOperation]) {
+        guard let id = joiningSessionID,
+              let start = ops.first(where: { $0.sessionID == id && $0.device == .phone && $0.seq == 1 }),
+              case .sessionStarted = start.payload else { return }
+        var peer = SyncEndpoint(device: .watch)
+        for op in ops where op.sessionID == id && op.device == .phone { peer.receive(op) }
+        acceptJoin(peer, startedAt: start.timestamp)
+    }
+
+    private func acceptJoin(_ peer: SyncEndpoint, startedAt: Date) {
+        guard endpoint == nil, let id = joiningSessionID, id == plan?.activeSessionID,
+              peer.device == .watch, peer.outbox.isEmpty, peer.replica?.sessionID == id,
+              peer.replica?.startedBy == .phone else { return }
+        var joined = peer
+        for op in earlyPhoneEdits { joined.receive(op) }
+        guard let replica = joined.replica, replica.ended.value == nil else {
+            joinFailed("This workout ended on iPhone.")
+            return
+        }
+        guard replica.pending.isEmpty, replica.acknowledgement(for: .watch).throughSeq == 0 else {
+            joinFailed("Some sets haven’t synced. Open Cadence on iPhone and retry.")
+            return
+        }
+        // Store the joined state before acknowledging the phone's start.
+        // A phone-started workout keeps its clock and Health ownership.
+        endpoint = joined
+        sessionStartedAt = startedAt
+        guard save() else {
+            endpoint = nil
+            sessionStartedAt = nil
+            joinFailed("Couldn’t save on Watch. Keep logging on iPhone.")
+            return
+        }
+        finishJoin()
+        focusExerciseID = nil
+        summary = nil
+        if !isFixture { motion.start(sessionID: id) }
+        send(.ack(replica.acknowledgement(for: .phone)))
+    }
+
+    private func finishJoin() {
+        joinTimeout?.cancel()
+        joinTimeout = nil
+        pendingJoin = nil
+        earlyPhoneEdits.removeAll()
+    }
+
+    func joinFailed(_ message: String) {
+        guard joiningSessionID != nil else { return }
+        finishJoin()
+        joinNotice = message
     }
 
     // MARK: Actions
 
+    /// The open workout can change while this screen is visible. Both
+    /// actions must protect undelivered edits and release a delivered end.
+    private func prepareForWorkout() -> Bool {
+        guard pendingJoin == nil else { return false }
+        finishIfDelivered()
+        if let endpoint {
+            if !endpoint.outbox.isEmpty { send(.operations(endpoint.outbox)) }
+            joinNotice = "Sync the previous workout with iPhone first."
+            return false
+        }
+        joinNotice = nil
+        return true
+    }
+
     func start() {
-        guard endpoint == nil, let snapshot = plan?.next else { return }
+        guard plan?.activeSessionID == nil, let snapshot = plan?.next, prepareForWorkout() else { return }
         send(.requestPlan)
         var endpoint = SyncEndpoint(device: .watch)
         guard let op = endpoint.start(sessionID: UUID().uuidString, snapshot: snapshot,
@@ -339,9 +473,18 @@ final class WatchSessionModel: ObservableObject {
 
     /// Continue the session the phone has open.
     func join() {
-        guard endpoint == nil, let id = plan?.activeSessionID else { return }
-        summary = nil
-        send(.join(sessionID: id))
+        guard let id = plan?.activeSessionID, prepareForWorkout() else { return }
+        let request: WatchWire = plan?.supportsJoinReplies == true
+            ? .requestJoin(sessionID: id, requestID: UUID().uuidString)
+            : .join(sessionID: id)
+        pendingJoin = request
+        joinTimeout = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .seconds(12)) } catch { return }
+            guard let self, self.pendingJoin == request else { return }
+            self.joinFailed("No reply. Open Cadence on iPhone and retry.")
+            self.send(.requestPlan)
+        }
+        send(request)
     }
 
     /// Holds, carries and conditioning are logged by time (owner decision 11).
@@ -523,7 +666,8 @@ final class WatchSessionModel: ObservableObject {
     /// Once the phone holds every operation of an ended session, the watch's
     /// copy is no longer needed.
     private func finishIfDelivered() {
-        guard let endpoint, endpoint.replica?.view().ended != nil, endpoint.outbox.isEmpty else { return }
+        guard let endpoint, let replica = endpoint.replica, replica.ended.value != nil,
+              replica.pending.isEmpty, endpoint.outbox.isEmpty else { return }
         self.endpoint = nil
         sessionStartedAt = nil
         autoLoggedSetID = nil
@@ -538,9 +682,14 @@ final class WatchSessionModel: ObservableObject {
         }
     }
 
-    private func save() {
+    @discardableResult
+    private func save() -> Bool {
         let stored = Stored(plan: plan, endpoint: endpoint, healthSetting: healthSetting, sessionStartedAt: sessionStartedAt)
-        guard let data = try? JSONEncoder().encode(stored) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        do {
+            try JSONEncoder().encode(stored).write(to: fileURL, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
     }
 }

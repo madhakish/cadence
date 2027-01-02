@@ -187,3 +187,15 @@ Settings → Rest & training behavior → **Completion sound**. It is a device
 setting, not part of your backup: the tone stops for rest and hold cues in the
 app and in the notification alike, while haptics and the spoken announcement
 keep their own switches.
+
+## Continue on Apple Watch
+
+Open your workout on the iPhone, then tap **Continue** on the Watch. The
+Watch shows the first unfinished set and keeps the phone's original start
+time. The motion and confirmation switches are optional. Continuing leaves
+workout recording on the phone.
+
+If **Connecting…** changes to **Retry**, bring Cadence to the foreground
+on the iPhone and check that the intended session is open before retrying.
+A changed workout needs a fresh tap. If the Watch still cannot join, log
+the rest on the phone. Keep the existing workout to preserve logged sets.
