@@ -490,7 +490,10 @@ struct ActiveSessionView: View {
     /// Supporting fact for the focused lift's footer: where the session is
     /// and how much work is left. Web twin: `.session-progress`.
     private var sessionProgressLine: String {
-        "Exercise \(currentExerciseNumber) of \(session.orderedExercises.count) · \(totalWorkSetCount == 0 ? 0 : min(resolvedWorkSetCount + 1, totalWorkSetCount)) of \(totalWorkSetCount) work sets · \(session.date.formatted(date: .abbreviated, time: .omitted))"
+        if let currentOrFirst, SessionWarmup.isWarmup(currentOrFirst) {
+            return "Warm-up · \(totalWorkSetCount - resolvedWorkSetCount) work sets remaining"
+        }
+        return "Exercise \(currentExerciseNumber) of \(session.orderedExercises.count) · \(totalWorkSetCount == 0 ? 0 : min(resolvedWorkSetCount + 1, totalWorkSetCount)) of \(totalWorkSetCount) work sets · \(session.date.formatted(date: .abbreviated, time: .omitted))"
     }
 
     /// Extracted from `body` — the multi-argument section call plus the recall
@@ -1213,6 +1216,7 @@ private struct ExerciseSection: View {
     /// Role and phase as the name's eyebrow: "MAIN LIFT · R2 LOAD". The
     /// movement group is dropped; "Back Squat" already says squat.
     private var slotLine: String? {
+        if SessionWarmup.isWarmup(entry) { return "WARM-UP" }
         let parts = [entry.programRole.map { "\($0) lift" }, entry.truthfulPhaseLabel].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ").uppercased()
     }
@@ -1395,9 +1399,11 @@ private struct ExerciseSection: View {
             // The row must never solve a tight fit by wrapping label text
             // character-by-character; when the full labels don't fit (larger
             // Dynamic Type), fall back to icons with accessibility labels.
-            ViewThatFits(in: .horizontal) {
-                setActionButtons(iconOnly: false)
-                setActionButtons(iconOnly: true)
+            if !SessionWarmup.isWarmup(entry) {
+                ViewThatFits(in: .horizontal) {
+                    setActionButtons(iconOnly: false)
+                    setActionButtons(iconOnly: true)
+                }
             }
 
             if entry.exercise?.type == .barbell {
@@ -1420,10 +1426,12 @@ private struct ExerciseSection: View {
                 .font(.caption)
             }
 
-            DurationEditorButton(title: "Rest override", seconds: restBinding,
-                                 zeroLabel: "Use default from Settings")
-            Text("Effective rest: \(RestDuration.label(restSeconds)). Changes apply to this exercise everywhere; a running timer is unchanged.")
-                .font(.footnote).foregroundStyle(.secondary)
+            if !SessionWarmup.isWarmup(entry) {
+                DurationEditorButton(title: "Rest override", seconds: restBinding,
+                                     zeroLabel: "Use default from Settings")
+                Text("Effective rest: \(RestDuration.label(restSeconds)). Changes apply to this exercise everywhere; a running timer is unchanged.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
 
         } header: {
             HStack {

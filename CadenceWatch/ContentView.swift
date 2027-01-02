@@ -241,6 +241,8 @@ struct SetView: View {
             ProposalCard(exercise: proposed.exercise, set: proposed.set)
         } else if let exercise = model.currentExercise, let set = model.currentSet, WatchSessionModel.isTimed(set) {
             TimedSetView(exercise: exercise, set: set)
+                // The phone can change the activity while preserving its set ID.
+                .id(exercise.catalog.name)
         } else if let exercise = model.currentExercise, let set = model.currentSet {
             let index = (exercise.sets.firstIndex { $0.id == set.id } ?? 0) + 1
             VStack(spacing: 2) {

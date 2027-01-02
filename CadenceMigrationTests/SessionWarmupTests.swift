@@ -112,6 +112,7 @@ final class SessionWarmupTests: XCTestCase {
 
     func testOptionalWarmupUsesOneSessionOnlyEntry() throws {
         let (store, program, day) = try fixture(withCardio: false)
+        program.equipmentPolicy = .freeWeightsOnly
         let context = store.mainContext
         let session = try ProgramSession.make(program: program, day: day, context: context)
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
@@ -119,7 +120,9 @@ final class SessionWarmupTests: XCTestCase {
             let choice = try XCTUnwrap(exercises.first { $0.name == name })
             XCTAssertTrue(SessionWarmup.choose(choice, in: session, program: program, context: context))
         }
+        XCTAssertEqual(program.equipmentPolicy, .freeWeightsOnly)
         XCTAssertTrue(day.accessories.isEmpty)
+        XCTAssertEqual(try ProgramSession.make(program: program, day: day, context: context).id, session.id)
         XCTAssertEqual(session.programPlanNames, ["Back Squat"])
         XCTAssertEqual(session.orderedExercises.compactMap { $0.exercise?.name }, ["Ruck", "Back Squat"])
         let first = try XCTUnwrap(session.orderedExercises.first)

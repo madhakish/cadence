@@ -486,13 +486,18 @@ export async function openSession(id) {
       ui.h("div", { class: "progress" }, prog));
   }
 
+  function isCardioWarmup(entry) {
+    return exMap.get(entry?.exerciseName)?.type === "conditioning"
+      && entry.sets.some((set) => set.isWarmup && set.prescriptionBlock === "conditioning");
+  }
+
   function warmupPicker(body) {
-    if (!sessionProgram || session.tfhPolicyId || session.isCompleted
-      || !session.exercises.some((entry) => ["main", "complementary"].includes(entry.programRole))
-      || !C.equipmentPolicyAllows(sessionProgram.equipmentPolicy, "conditioning")
+    // A session-only warm-up has no program slot, so it does not change
+    // the equipment filter for lifts, swaps or the ordinary exercise picker.
+    if (!sessionDay?.lifts?.length || sessionProgram.tfhPolicy || session.tfhPolicyId || session.isCompleted
       || session.exercises.some((entry) => entry.sets.some((set) => set.status !== "planned"))) return;
     const cardio = session.exercises.filter((entry) => exMap.get(entry.exerciseName)?.type === "conditioning");
-    const warmup = cardio.find((entry) => entry.sets.some((set) => set.isWarmup));
+    const warmup = cardio.find(isCardioWarmup);
     // Never repurpose a conditioning workout, interval or manually edited block.
     if (warmup ? warmup.sets.length !== 1 : cardio.length) return;
     const choices = C.WARMUP_ACTIVITIES.map((name) => exMap.get(name))
@@ -509,7 +514,7 @@ export async function openSession(id) {
       if (!choice || choice.name === warmup?.exerciseName || !picker.isConnected || picker.disabled) return;
       picker.disabled = true;
       // The next tap must apply to the chosen activity, never the old card.
-      body.inert = true;
+      screen.el.inert = true;
       try {
         // A delayed selection must not overwrite a logged set or a sheet edit.
         await saving;
@@ -551,7 +556,7 @@ export async function openSession(id) {
         ui.toast("Couldn't load the warm-up. Try again.");
         renderBody(body);
       } finally {
-        body.inert = false;
+        screen.el.inert = false;
       }
     });
     body.append(ui.field("Warm-up · this session only", picker));
@@ -592,7 +597,9 @@ export async function openSession(id) {
     // the dominant block (or of the session card once every lift is done),
     // never as a card of its own. Mirrors the native focused-section footer.
     const progress = ui.h("div", { class: "session-progress" },
-      ui.h("span", { class: "mono", text: `Exercise ${exerciseNumber} of ${session.exercises.length} · ${workSets.length === 0 ? 0 : Math.min(resolvedWork + 1, workSets.length)} of ${workSets.length} work sets` }),
+      isCardioWarmup(current)
+        ? ui.h("span", { class: "mono", text: "Warm-up · " + (workSets.length - resolvedWork) + " work sets remaining" })
+        : ui.h("span", { class: "mono", text: `Exercise ${exerciseNumber} of ${session.exercises.length} · ${workSets.length === 0 ? 0 : Math.min(resolvedWork + 1, workSets.length)} of ${workSets.length} work sets` }),
       ui.h("span", { class: "sub", text: ` · ${ui.fmtDate(session.date)}` }));
     if (current) {
       const focused = exerciseCard(current, body, true);
@@ -694,6 +701,7 @@ export async function openSession(id) {
   function exerciseCard(se, body, emphasized = false) {
     const ex = exMap.get(se.exerciseName);
     const phaseLabel = ui.sessionPhaseLabel(se, ex);
+    const warmup = isCardioWarmup(se);
     const head = ui.h("div", { class: "row", style: { borderBottom: "0", paddingBottom: "2px" } },
       ui.h("div", { class: "lead" },
         // The name is the door to the lift itself — muscles figure, history,
@@ -714,10 +722,10 @@ export async function openSession(id) {
           : ui.h("span", { class: "title", text: se.exerciseName }),
         phaseLabel ? ui.h("span", { class: "sub accent", text: phaseLabel }) : null),
       ui.h("div", { class: "btn-row", style: { alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" } },
-        ui.h("div", { style: { width: "100px" } },
+        warmup && !C.cardioCarriesLoad(se.exerciseName) ? null : ui.h("div", { style: { width: "100px" } },
           ui.seg([{ value: "lb", label: "lb" }, { value: "kg", label: "kg" }], exUnit(se), (u) => { unitByEx[se.exerciseName] = u; renderBody(body); })),
         ex && ex.type === "barbell" ? barSelect(se, body) : null,
-        ui.h("button", { class: "btn sm ghost", text: `⏱ ${ui.mmss(restFor(ex, se.programRole))}`, onClick: () => editRest(se, ex, body) }),
+        warmup ? null : ui.h("button", { class: "btn sm ghost", text: `⏱ ${ui.mmss(restFor(ex, se.programRole))}`, onClick: () => editRest(se, ex, body) }),
         ex && ex.isShelved ? ui.h("span", { class: "pill hard", text: COPY.shelved }) : null));
     const card = ui.h("section", { class: `card exercise-card${emphasized ? " emphasized" : ""}`,
       "aria-label": `${se.exerciseName}${emphasized ? ", current exercise" : ""}` }, head);
@@ -760,7 +768,7 @@ export async function openSession(id) {
       }));
     });
 
-    if (currentSet?.isWarmup && ex?.type === "conditioning") {
+    if (warmup && currentSet?.isWarmup && currentSet.prescriptionBlock === "conditioning") {
       const button = (label, status, style) => ui.h("button", {
         class: `btn ${style}`, text: label, onClick: () => {
           if (card.isConnected && currentSet.status === "planned") setStatus(se, currentSet, status, body);
@@ -769,6 +777,7 @@ export async function openSession(id) {
       card.append(ui.h("div", { class: "btn-row" },
         button("Log warm-up", "completed", "primary"), button("Skip", "skipped", "ghost")));
     }
+    if (warmup && se.sets.length === 1) return card;
 
     if (se.sets.length > 1) card.append(ui.h("button", { class: "btn sm ghost wide",
       text: showAll ? "Focus current set" : "Show all sets", onClick: () => {

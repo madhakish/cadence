@@ -685,13 +685,14 @@ enum SessionWarmup {
 
     static func canChoose(in session: WorkoutSession, program: Program?) -> Bool {
         guard !session.isCompleted, session.tfhPolicyID == nil,
-              let program, program.tfhPolicyData == nil, program.equipmentPolicy.allows(exerciseType: "conditioning"),
+              let program, program.tfhPolicyData == nil,
               let index = session.programDayIndex, let day = program.day(order: index), !day.lifts.isEmpty,
               session.exercises.allSatisfy({ $0.sets.allSatisfy { $0.status == .planned } })
         else { return false }
         if let entry = session.exercises.first(where: isWarmup) { return entry.sets.count == 1 }
-        // A regular finisher or a session already in progress must not be
-        // silently repurposed or duplicated by the optional picker.
+        // An explicitly selected warm-up has no program slot. It is available
+        // even on free-weight plans, without changing the plan or its filters.
+        // Leave an existing finisher or interval block alone.
         return !session.exercises.contains { $0.exercise?.type == .conditioning }
     }
 

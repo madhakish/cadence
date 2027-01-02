@@ -40,8 +40,9 @@ you to the first lift, including its own warm-up sets. A completed cardio
 warm-up appears in session history and cannot advance the program on its own.
 
 On a lifting day with no conditioning planned, the picker adds a single
-10-minute warm-up to this session. The program must allow **Any equipment**.
-Shelved activities stay out of the menu.
+10-minute warm-up to this session. This works even with **Free weights +
+bodyweight** selected. Your program, exercise picker and swap filters stay
+unchanged. Shelved activities stay out of the warm-up menu.
 
 For a recurring warm-up the first matching accessory goes ahead of the lifts.
 It must be one easy set of a supported timed activity, with a positive target

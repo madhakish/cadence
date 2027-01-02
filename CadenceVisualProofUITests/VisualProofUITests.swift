@@ -797,6 +797,33 @@ final class VisualProofUITests: XCTestCase {
         }
         XCTAssertTrue(element("current-exercise-Romanian Deadlift").waitForExistence(timeout: 5))
         XCTAssertFalse(element("current-exercise-Back Squat").exists)
+
+        XCTContext.runActivity(named: "A timed warm-up advances to the first authored lift") { _ in
+            // Start a fresh day in the disposable proof store. The seeded
+            // open session has already completed sets and cannot change its warm-up.
+            app.terminate()
+            app.launch()
+            let actions = app.buttons["session-actions"]
+            XCTAssertTrue(actions.waitForExistence(timeout: 20))
+            actions.tap()
+            app.buttons["Discard session"].firstMatch.tap()
+            app.sheets.buttons["Discard session"].firstMatch.tap()
+            let start = app.buttons["start-today"]
+            XCTAssertTrue(start.waitForExistence(timeout: 5))
+            start.tap()
+            let picker = app.buttons["session-warmup-picker"].firstMatch
+            XCTAssertTrue(picker.waitForExistence(timeout: 8))
+            picker.tap()
+            let stairs = app.buttons["StairMaster"].firstMatch
+            XCTAssertTrue(stairs.waitForExistence(timeout: 5))
+            stairs.tap()
+            XCTAssertTrue(element("current-exercise-Stair Climber").waitForExistence(timeout: 5))
+            let log = app.buttons["done-set"]
+            XCTAssertEqual(log.label, "Log warm-up")
+            log.tap()
+            XCTAssertTrue(element("current-exercise-Back Squat").waitForExistence(timeout: 5))
+            XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
+        }
     }
 
     /// Xcode's accessibility audit over the surfaces a lifter touches most.
