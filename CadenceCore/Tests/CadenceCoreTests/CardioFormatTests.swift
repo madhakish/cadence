@@ -3,6 +3,28 @@ import XCTest
 
 /// Mirrors the cardio-format assertions in web/tests/core.test.mjs.
 final class CardioFormatTests: XCTestCase {
+    func testGeneralWarmupBelongsBeforeLiftsOnlyForFixedEasyCardio() {
+        func eligible(_ type: String = "conditioning", lifts: Bool = true, sets: Int = 1,
+                      effort: String = "easy", seconds: Int = 480, step: Int = 0, managed: Bool = false) -> Bool {
+            CardioFormat.isGeneralWarmup(hasLifts: lifts, type: type, sets: sets, effort: effort,
+                                         seconds: seconds, stepSeconds: step, capacityManaged: managed)
+        }
+        XCTAssertTrue(eligible())
+        XCTAssertFalse(eligible("timed"))
+        XCTAssertFalse(eligible(lifts: false))
+        XCTAssertFalse(eligible(sets: 2))
+        XCTAssertFalse(eligible(effort: "interval"))
+        XCTAssertFalse(eligible(effort: "mixed"))
+        XCTAssertFalse(eligible(seconds: 0))
+        XCTAssertFalse(eligible(step: 5))
+        XCTAssertFalse(eligible(managed: true))
+        XCTAssertEqual(CardioFormat.warmupActivityLabel("Stair Climber"), "StairMaster")
+        XCTAssertEqual(CardioFormat.warmupActivityLabel("Walk"), "Treadmill walk")
+        XCTAssertEqual(CardioFormat.warmupActivityLoad("Ruck", defaultName: "Walk", defaultWeightLb: 0), 20)
+        XCTAssertEqual(CardioFormat.warmupActivityLoad("Walk", defaultName: "Ruck", defaultWeightLb: 35), 0)
+        XCTAssertEqual(CardioFormat.warmupActivityLoad("Ruck", defaultName: "Ruck", defaultWeightLb: 35), 35)
+    }
+
     func testSpeed() {
         XCTAssertEqual(CardioFormat.speedMph(distanceMiles: 1.5, durationSeconds: 1350), 4.0)
         XCTAssertEqual(CardioFormat.speedMph(distanceMiles: 5, durationSeconds: 5400), 3.3, "rounded to one decimal")

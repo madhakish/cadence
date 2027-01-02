@@ -221,10 +221,8 @@ export async function openSession(id) {
   const sessionProgram = session.programTag
     ? (await Programs.all()).find((candidate) => sessionBelongsToProgram(session, candidate))
     : null;
-  const sessionDayName = session.programTag
-    ? sessionProgram?.days?.find((day) => day.order === session.programTag.dayIndex)?.name
-    : null;
-  const workoutName = sessionDayName || session.programTag?.programName || "Workout";
+  const sessionDay = sessionProgram?.days?.find((day) => day.order === session.programTag.dayIndex);
+  const workoutName = sessionDay?.name || session.programTag?.programName || "Workout";
   // Logger edits redraw optimistically, then persist. Writes are serialized
   // so a later save cannot race an earlier failed one, and every write saves
   // the whole session. persist() rejects for the few callers that undo their
@@ -488,11 +486,83 @@ export async function openSession(id) {
       ui.h("div", { class: "progress" }, prog));
   }
 
+  function warmupPicker(body) {
+    if (!sessionProgram || session.tfhPolicyId || session.isCompleted
+      || !session.exercises.some((entry) => ["main", "complementary"].includes(entry.programRole))
+      || !C.equipmentPolicyAllows(sessionProgram.equipmentPolicy, "conditioning")
+      || session.exercises.some((entry) => entry.sets.some((set) => set.status !== "planned"))) return;
+    const cardio = session.exercises.filter((entry) => exMap.get(entry.exerciseName)?.type === "conditioning");
+    const warmup = cardio.find((entry) => entry.sets.some((set) => set.isWarmup));
+    // Never repurpose a conditioning workout, interval or manually edited block.
+    if (warmup ? warmup.sets.length !== 1 : cardio.length) return;
+    const choices = C.WARMUP_ACTIVITIES.map((name) => exMap.get(name))
+      .filter((exercise) => exercise?.type === "conditioning" && !C.exerciseIsShelved(exercise));
+    if (!choices.length) return;
+    const picker = ui.h("select", { "aria-label": "Warm-up activity" },
+      !choices.some((choice) => choice.name === warmup?.exerciseName)
+        ? ui.h("option", { value: "", text: warmup ? "Change warm-up" : "Add a 10 min warm-up", disabled: true, selected: true }) : null,
+      ...choices.map(({ name }) => ui.h("option", {
+        value: name, text: C.warmupActivityLabel(name), selected: name === warmup?.exerciseName,
+      })));
+    picker.addEventListener("change", async () => {
+      const choice = choices.find((candidate) => candidate.name === picker.value);
+      if (!choice || choice.name === warmup?.exerciseName || !picker.isConnected || picker.disabled) return;
+      picker.disabled = true;
+      // The next tap must apply to the chosen activity, never the old card.
+      body.inert = true;
+      try {
+        // A delayed selection must not overwrite a logged set or a sheet edit.
+        await saving;
+        const [latest, exercise] = await Promise.all([Sessions.get(session.id), Exercises.byName(choice.name)]);
+        if (!picker.isConnected || discarded || finishing) return;
+        if (queued || !latest || latest.isCompleted
+          || latest.exercises.some((entry) => entry.sets.some((set) => set.status !== "planned"))
+          || exercise?.type !== "conditioning" || exercise.id !== choice.id || C.exerciseIsShelved(exercise)) {
+          ui.toast("The workout or activity changed. Reopen the workout to choose a warm-up.");
+          if (!latest || latest.isCompleted) screen.close();
+          else await reload();
+          return;
+        }
+        const slot = warmup?.programSlotId && sessionDay?.accessories.find((a) => a.id === warmup.programSlotId);
+        const weightLb = C.warmupActivityLoad(exercise.name, slot?.exerciseName, slot?.weightLb);
+        const entry = warmup || { notes: "", order: 0, plannedDurationSeconds: 600,
+          plannedSets: 1, plannedReps: 1, sets: [mkSet(0, 0, 1, {
+            warm: true, unit: session.exercises[0]?.sets[0]?.enteredUnit ?? "lb", plannedDurationSeconds: 600,
+            prescriptionBlock: "conditioning", ...loadOptions(exercise),
+          })] };
+        if (!warmup) {
+          entry.sets[0].durationSeconds = entry.plannedDurationSeconds;
+          session.exercises.unshift(entry);
+          session.exercises.forEach((e, index) => { e.order = index; });
+        }
+        entry.exerciseId = exercise.id;
+        entry.exerciseName = exercise.name;
+        // Keep the prescribed snapshot. Only today's movement and actuals change.
+        const set = entry.sets[0];
+        Object.assign(set, { weightLb,
+          loadBasis: C.resolvedLoadBasis(exercise),
+          implementCount: C.resolvedImplementCount(exercise), isPerSide: !!exercise.isUnilateral,
+          distanceMiles: null, flights: null, inclinePercent: null });
+        exMap.set(exercise.name, exercise);
+        currentSE = entry;
+        // commit() redraws the persisted state and explains a failed write.
+        await commit().then(() => renderBody(body), () => {});
+      } catch {
+        ui.toast("Couldn't load the warm-up. Try again.");
+        renderBody(body);
+      } finally {
+        body.inert = false;
+      }
+    });
+    body.append(ui.field("Warm-up · this session only", picker));
+  }
+
   function renderBody(body) {
     lastBody = body;
     ui.clear(body);
     if(session.tfhPolicyId != null) body.append(tfhEvidence(session,()=>commit().then(()=>true,()=>false)));
     session.exercises.sort((a, b) => a.order - b.order);
+    warmupPicker(body);
     const current = currentEntry();
     const exerciseNumber = current ? session.exercises.indexOf(current) + 1 : 0;
     const workSets = session.exercises.flatMap((entry) => (entry.sets || []).filter((set) => !set.isWarmup));
@@ -508,6 +578,7 @@ export async function openSession(id) {
     if (earlier.length) {
       const names = earlier.map((entry) => {
         const sets = (entry.sets || []).filter((set) => !set.isWarmup);
+        if (!sets.length && entry.sets[0]?.isWarmup) return `${entry.exerciseName} · warm-up`;
         const resolved = sets.filter((set) => set.status !== "planned").length;
         return `${entry.exerciseName} ${resolved}/${sets.length}`;
       }).join(" · ");
@@ -689,6 +760,16 @@ export async function openSession(id) {
       }));
     });
 
+    if (currentSet?.isWarmup && ex?.type === "conditioning") {
+      const button = (label, status, style) => ui.h("button", {
+        class: `btn ${style}`, text: label, onClick: () => {
+          if (card.isConnected && currentSet.status === "planned") setStatus(se, currentSet, status, body);
+        },
+      });
+      card.append(ui.h("div", { class: "btn-row" },
+        button("Log warm-up", "completed", "primary"), button("Skip", "skipped", "ghost")));
+    }
+
     if (se.sets.length > 1) card.append(ui.h("button", { class: "btn sm ghost wide",
       text: showAll ? "Focus current set" : "Show all sets", onClick: () => {
         if (showAll) expandedEntries.delete(se); else expandedEntries.add(se);
@@ -821,15 +902,7 @@ export async function openSession(id) {
       text: s.status === "completed" ? "✓" : (s.status === "skipped" ? "−" : "○"),
       "aria-label": `Set status: ${s.status}`,
       title: "Tap to complete or undo; hold for more set options",
-      onClick: () => {
-        const previous = s.status;
-        s.status = previous !== "completed" ? "completed" : "planned";
-        focusAfterVerdict(se, s.status);
-        const seconds = C.restAfterCompleting({ previous, status: s.status, isWarmup: !!s.isWarmup,
-          restSeconds: restFor(exMap.get(se.exerciseName), se.programRole), autoStart: !!settings.autoStartRest, restRunning: rest.running });
-        if (seconds) armRest(seconds);
-        save(); renderBody(body);
-      },
+      onClick: () => setStatus(se, s, s.status !== "completed" ? "completed" : "planned", body),
       onContextMenu: (event) => { event.preventDefault(); chooseStatus(se, s, body); },
     });
     // ONE labelling pattern for both grading buttons (issue #61): glyph on
@@ -941,18 +1014,20 @@ export async function openSession(id) {
     return provenanceRow ? ui.h("div", {}, row, provenanceRow) : row;
   }
 
+  function setStatus(se, s, status, body) {
+    const previous = s.status;
+    s.status = status;
+    focusAfterVerdict(se, status);
+    const seconds = C.restAfterCompleting({ previous, status, isWarmup: !!s.isWarmup,
+      restSeconds: restFor(exMap.get(se.exerciseName), se.programRole), autoStart: !!settings.autoStartRest, restRunning: rest.running });
+    if (seconds) armRest(seconds);
+    save(); renderBody(body);
+  }
+
   function chooseStatus(se, s, body) {
     ui.actionSheet("Set status", ["planned", "completed", "skipped"].map((status) => ({
       label: status[0].toUpperCase() + status.slice(1),
-      onClick: () => {
-        const previous = s.status;
-        s.status = status;
-        focusAfterVerdict(se, status);
-        const seconds = C.restAfterCompleting({ previous, status, isWarmup: !!s.isWarmup,
-          restSeconds: restFor(exMap.get(se.exerciseName), se.programRole), autoStart: !!settings.autoStartRest, restRunning: rest.running });
-        if (seconds) armRest(seconds);
-        save(); renderBody(body);
-      },
+      onClick: () => setStatus(se, s, status, body),
     })));
   }
 
@@ -1370,7 +1445,7 @@ export async function openSession(id) {
   // leaves it open — so without this the only discard was back on Today.
   function discard() {
     const performed = session.exercises.flatMap((se) => se.sets || [])
-      .filter((set) => !set.isWarmup && set.status === "completed").length;
+      .filter((set) => set.status === "completed").length;
     ui.actionSheet(
       performed === 0
         ? "Discard this session? Nothing has been logged."
@@ -2379,6 +2454,18 @@ function sessionTargetsMatch(session, program, day, exMap, allSessions) {
   });
 }
 
+// The preview and the logger use the same slot. Keep the authored order
+// intact for the resume check and for subsequent workouts.
+export function warmupAccessory(program, day, exMap) {
+  if (program.tfhPolicy) return null;
+  return C.orderedProgramSlots(day.accessories).find((acc) =>
+    C.WARMUP_ACTIVITIES.includes(acc.exerciseName) && C.isGeneralWarmup({
+      hasLifts: day.lifts.length > 0, type: exMap.get(acc.exerciseName)?.type, sets: acc.sets,
+      effort: acc.conditioningEffort, seconds: acc.targetSeconds,
+      stepSeconds: acc.durationStepSeconds, capacityManaged: acc.capacityManaged,
+    }));
+}
+
 export async function createSessionFromProgramDay(program, day) {
   assertProgramEquipmentAllowed(program, await Exercises.all());
   if (program.tfhPolicy != null) return createTFHSession(program);
@@ -2503,6 +2590,7 @@ export async function createSessionFromProgramDay(program, day) {
       programRole: lift.role, programSlotId: lift.id, sets });
     if (ex?.movementGroup) preparedMovementGroups.add(ex.movementGroup);
   }
+  const warmup = warmupAccessory(program, day, exMap);
   for (const acc of sortedAccessories) {
     const ex = exMap.get(acc.exerciseName);
     const weightLb = neat(acc.weightLb, ex, false);
@@ -2531,7 +2619,7 @@ export async function createSessionFromProgramDay(program, day) {
     const sets = [];
     for (let i = 0; i < effectiveSets; i += 1) {
       const set = mkSet(i, isTimed ? carryLb : weightLb, isTimed ? 1 : accReps, {
-        perSide: ex && ex.isUnilateral, unit,
+        perSide: ex && ex.isUnilateral, unit, warm: acc === warmup,
         targetWeightLb: isTimed ? 0 : acc.weightLb, plannedWeightLb: isTimed ? 0 : weightLb,
         plannedReps: isTimed ? 1 : accReps,
         plannedDurationSeconds: isTimed ? (acc.targetSeconds || 30) : null,
@@ -2542,13 +2630,18 @@ export async function createSessionFromProgramDay(program, day) {
       if (carryMiles !== null) set.distanceMiles = carryMiles;
       sets.push(set);
     }
-    exercises.push({ order: order++, exerciseName: acc.exerciseName, notes: "", phase: null,
+    const entry = { order: order++, exerciseName: acc.exerciseName, notes: "", phase: null,
       barId: barStamp(ex, bar),
       targetWeightLb: isTimed && !loadedCardio ? 0 : acc.weightLb,
       plannedWeightLb: isTimed && !loadedCardio ? 0 : weightLb,
       plannedSets: effectiveSets, plannedReps: isTimed ? 1 : accReps,
       plannedDurationSeconds: isTimed ? (acc.targetSeconds || 30) : null,
-      programRole: "accessory", programSlotId: acc.id, sets });
+      programRole: "accessory", programSlotId: acc.id, sets };
+    if (acc === warmup) {
+      entry.exerciseId = ex.id;
+      exercises.unshift(entry);
+      exercises.forEach((exercise, index) => { exercise.order = index; });
+    } else exercises.push(entry);
   }
   const id = await Sessions.save({
     date: iso(new Date()), notes: "", isCompleted: false, ...await defaultGymTag(),

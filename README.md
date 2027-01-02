@@ -65,7 +65,9 @@ Fresh installs contain a searchable, categorized library of 141 generic
 strength, accessory, bodyweight, Olympic, and conditioning exercises plus a
 default gym. Existing installs receive missing generic definitions without
 overwriting their edits. The exercise picker keeps search visible and matches
-common conditioning terms like treadmill, rucking and StairMaster. See
+common conditioning terms like treadmill, rucking and StairMaster. Fixed easy
+warm-ups lead lifting days. Pick a different activity for the current workout
+in the iPhone or web logger without changing the program. See
 [Add a timed warm-up](docs/how-to/run-a-training-day.md#add-a-timed-warm-up).
 
 No workout history, body metrics, health signals, program state, or personal

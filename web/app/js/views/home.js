@@ -6,7 +6,7 @@ import { sparkline } from "../charts.js";
 import { barbellSVG, barbellReadout, dumbbellSVG, prescriptionPlateDetails, stationPlates } from "../barbell.js";
 import { Sessions, Tracks, Gyms, Settings, Programs, Exercises, Checkins, CoachingDecisions, Intervals, intervalSnapshots, topSet, localDayKey } from "../db.js";
 import { coachingReport, applyCoachingRecommendation, coachingDecision } from "../coaching-adapter.js";
-import { createSessionFromTrack, createBlankSession, createSessionFromProgramDay, openSession, planningBase, previewProgramPlan, reconcileRecoveryBridge, volumeFallbackSets } from "./session.js";
+import { createSessionFromTrack, createBlankSession, createSessionFromProgramDay, warmupAccessory, openSession, planningBase, previewProgramPlan, reconcileRecoveryBridge, volumeFallbackSets } from "./session.js";
 import {tfhPlanRow} from "./tfh.js";
 import { gymTagShownOn, markGymTagShown } from "../gym-tag.js";
 import { exerciseDetail } from "./settings.js";
@@ -25,6 +25,11 @@ const barbellPrescriptionView = (achievedLb, targetLb, unit, gym, stationDenomin
   }
   return wrap;
 };
+
+function warmupRow(slot) {
+  return ui.h("div", { class: "sub accent",
+    text: `Warm-up · ${C.warmupActivityLabel(slot.exerciseName)} · ${C.cardioDurationLabel(slot.targetSeconds)}` });
+}
 
 export async function render(host) {
   const [openSessions, tracks, gym, settings, program, allExercises, completed, decisions, checkins, intervals] = await Promise.all([
@@ -221,6 +226,8 @@ export async function render(host) {
         text: `${daysSinceLast === 0 ? "Trained today" : `${daysSinceLast} day${daysSinceLast === 1 ? "" : "s"} since your last session`}`
           + ` · you prefer ${program.preferredSessionSpacingDays}. Train anyway if today is the day that works.` }));
     }
+    const warmup = warmupAccessory(program, day, exMap);
+    if (warmup) card.append(warmupRow(warmup));
     const lifts = C.orderedProgramSlots(day.lifts);
     for (const l of lifts) {
       const ex = exMap.get(l.exerciseName);
@@ -244,8 +251,9 @@ export async function render(host) {
       // The load is stated as a number here. The loaded bar itself belongs to
       // the preview and the logger — equipment imagery stays with loading.
     }
-    if(program.tfhPolicy != null) for(const a of C.orderedProgramSlots(day.accessories)) card.append(tfhPlanRow(program,a,exMap.get(a.exerciseName),completed,gym));
-    else if (day.accessories.length) card.append(ui.h("div", { class: "sub", style: { marginTop: "6px" }, text: `+ ${day.accessories.map((a) => a.exerciseName).join(", ")}` }));
+    const accessories = C.orderedProgramSlots(day.accessories).filter((a) => a !== warmup);
+    if(program.tfhPolicy != null) for(const a of accessories) card.append(tfhPlanRow(program,a,exMap.get(a.exerciseName),completed,gym));
+    else if (accessories.length) card.append(ui.h("div", { class: "sub", style: { marginTop: "6px" }, text: `+ ${accessories.map((a) => a.exerciseName).join(", ")}` }));
     card.append(ui.h("button", { class: "btn primary wide", style: { marginTop: "10px" }, text: `Start ${workoutName(day)}`, onClick: async () => openSession(await createSessionFromProgramDay(program, day)) }));
     root.append(card);
   }
@@ -365,6 +373,8 @@ function workoutPreview(program, day, { exMap, gym, barLb, completed = [] }) {
       body.append(ui.h("div", { class: "sub", style: { margin: "6px 4px" },
         text: `${program.name} · Cycle ${program.cycleNumber} · ${C.rotationLabel(program.currentWeek)}` }));
 
+      const warmup = warmupAccessory(program, day, exMap);
+      if (warmup) body.append(warmupRow(warmup));
       body.append(ui.h("div", { class: "section-title", text: "Lifts" }));
       const liftCard = ui.h("div", { class: "card" });
       const lifts = C.orderedProgramSlots(day.lifts);
@@ -401,10 +411,11 @@ function workoutPreview(program, day, { exMap, gym, barLb, completed = [] }) {
       }
       body.append(liftCard);
 
-      if (day.accessories.length) {
+      const accessories = C.orderedProgramSlots(day.accessories).filter((a) => a !== warmup);
+      if (accessories.length) {
         body.append(ui.h("div", { class: "section-title", text: "Accessories" }));
         const accCard = ui.h("div", { class: "card" });
-        for (const a of C.orderedProgramSlots(day.accessories)) {
+        for (const a of accessories) {
           const accessoryExercise = exMap.get(a.exerciseName);
           if(program.tfhPolicy != null) {accCard.append(tfhPlanRow(program,a,accessoryExercise,completed,gym));continue;}
           const type = accessoryExercise?.type;

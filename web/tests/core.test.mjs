@@ -9,6 +9,22 @@ function eq(a, b, msg) { ok(a === b, `${msg} (got ${a}, want ${b})`); }
 function near(a, b, eps, msg) { ok(approx(a, b, eps), `${msg} (got ${a}, want ${b}±${eps})`); }
 const kgPerSide = (sol) => sol.perSide.reduce((s, pc) => s + pc.plate.value * pc.count, 0);
 
+// General warm-up eligibility, labels and pack loads mirror CardioFormatTests.
+{
+  const slot = { type: "conditioning", hasLifts: true, sets: 1, effort: "easy", seconds: 480,
+    stepSeconds: 0, capacityManaged: false };
+  ok(C.isGeneralWarmup(slot), "a fixed easy warm-up goes first");
+  for (const changes of [{ type: "timed" }, { hasLifts: false }, { sets: 2 }, { effort: "interval" },
+    { effort: "mixed" }, { seconds: 0 }, { stepSeconds: 5 }, { capacityManaged: true }]) {
+    ok(!C.isGeneralWarmup({ ...slot, ...changes }), "ordinary conditioning keeps its place");
+  }
+  eq(C.warmupActivityLabel("Stair Climber"), "StairMaster", "familiar name");
+  eq(C.warmupActivityLabel("Walk"), "Treadmill walk", "walk label");
+  eq(C.warmupActivityLoad("Ruck", "Walk", 0), 20, "default pack");
+  eq(C.warmupActivityLoad("Walk", "Ruck", 35), 0, "no carryover");
+  eq(C.warmupActivityLoad("Ruck", "Ruck", 35), 35, "program pack");
+}
+
 // ---- CSV export: formula-safe fields (mirrors CSVExportTests) ----
 // [INV-CSV-NO-FORMULA]
 eq(C.csvField('=HYPERLINK("http://x","y")'), `"'=HYPERLINK(""http://x"",""y"")"`, "formula is defused and quoted");

@@ -392,6 +392,15 @@ struct HomeView: View {
                     .heroBand(.rule)
             }
         } else {
+            let warmup = SessionWarmup.slot(in: day, exercises: exercises)
+            if let warmup {
+                let label = CardioFormat.warmupActivityLabel(warmup.exerciseName)
+                Label("Warm-up · \(label) · \(CardioFormat.durationLabel(seconds: warmup.targetSeconds))",
+                      systemImage: "figure.walk")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.vertical, 8)
+                    .heroBand(.rule)
+            }
             ForEach(day.orderedLifts) { lift in
                 let exercise = exercises.first { $0.name == lift.exerciseName }
                 let plan = programPlan(program, day, lift)
@@ -413,8 +422,9 @@ struct HomeView: View {
                 .accessibilityHint("Shows exercise history, program cycle, and settings")
                 .heroBand(.rule)
             }
-            if !day.accessories.isEmpty {
-                Text("+ " + day.accessories.map(\.exerciseName).joined(separator: ", "))
+            let remaining = day.orderedAccessories.filter { $0.id != warmup?.id }
+            if !remaining.isEmpty {
+                Text("+ " + remaining.map(\.exerciseName).joined(separator: ", "))
                     .font(.subheadline)
                     .foregroundStyle(HeroInk.steel)
                     .padding(.vertical, 8)

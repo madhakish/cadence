@@ -547,7 +547,8 @@ struct TimedSetView: View {
                 } else if let startedAt, let stoppedAt {
                     Button("Done") {
                         model.complete(set, reps: set.reps, weightLb: set.weightLb,
-                                       durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()))
+                                       durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()),
+                                       startRest: !set.isWarmup)
                         self.startedAt = nil
                         self.stoppedAt = nil
                     }

@@ -132,6 +132,38 @@ public enum CardioFormat {
     /// steps a barbell lift wants.
     public static let loadIncrementLb: Double = 10
 
+    /// Names are the same catalog keys used for the cardio editor. Keep
+    /// intervals, sled work and standalone activities out of this picker.
+    public static let warmupActivities = [
+        "Ruck", "Walk", "Run", "Stair Climber", "Bike", "Row Erg",
+        "Elliptical", "Ski Erg", "Jump Rope", "Swimming"
+    ]
+
+    /// A fixed easy single on a lifting day. Evaluate the authored slot
+    /// before recovery or coaching can reduce a multi-set workout to one.
+    public static func isGeneralWarmup(hasLifts: Bool, type: String?, sets: Int,
+                                       effort: String, seconds: Int, stepSeconds: Int,
+                                       capacityManaged: Bool) -> Bool {
+        hasLifts && type == "conditioning" && sets == 1 && effort == "easy"
+            && seconds > 0 && stepSeconds == 0 && !capacityManaged
+    }
+
+    public static func warmupActivityLabel(_ name: String) -> String {
+        switch name {
+        case "Ruck": return "Rucking"
+        case "Walk": return "Treadmill walk"
+        case "Run": return "Treadmill run"
+        case "Stair Climber": return "StairMaster"
+        default: return name
+        }
+    }
+
+    public static func warmupActivityLoad(_ name: String, defaultName: String?, defaultWeightLb: Double) -> Double {
+        guard carriesLoad(exerciseName: name) else { return 0 }
+        if name == defaultName, defaultWeightLb > 0 { return defaultWeightLb }
+        return defaultLoadLb(exerciseName: name) ?? 0
+    }
+
     // MARK: - Distance carries
 
     /// Loaded carries logged as sets of **distance** with a **per-hand** load:
