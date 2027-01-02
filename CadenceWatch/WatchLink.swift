@@ -23,7 +23,27 @@ final class WatchLink: NSObject {
     func send(_ wire: WatchWire) {
         guard WCSession.isSupported(), let message = try? wire.dictionary() else { return }
         let session = WCSession.default
-        guard session.activationState == .activated else { return }
+        // A cached plan can show Continue before activation finishes. The
+        // delegate retries the still-current join when the link is ready.
+        guard session.activationState == .activated else {
+            if model?.pendingJoin == wire { session.activate() }
+            return
+        }
+        if model?.pendingJoin == wire {
+            guard session.isReachable else {
+                session.transferUserInfo(message)
+                return
+            }
+            session.sendMessage(message, replyHandler: nil) { [weak self] _ in
+                Task { @MainActor in
+                    guard self?.model?.pendingJoin == wire,
+                          WCSession.default.activationState == .activated,
+                          let retry = try? wire.dictionary() else { return }
+                    WCSession.default.transferUserInfo(retry)
+                }
+            }
+            return
+        }
         if session.isReachable {
             session.sendMessage(message, replyHandler: nil) { _ in }
         }
@@ -31,9 +51,9 @@ final class WatchLink: NSObject {
         case .operations:
             // Always queued too: the fast path is best effort.
             session.transferUserInfo(message)
-        case .ack, .requestPlan, .join, .recordingStored:
+        case .ack, .requestPlan, .recordingStored:
             if !session.isReachable { session.transferUserInfo(message) }
-        case .plan:
+        case .join, .requestJoin, .plan, .joinReply:
             break
         }
     }
@@ -70,6 +90,15 @@ extension WatchLink: WCSessionDelegate {
         let context = session.receivedApplicationContext
         Task { @MainActor in
             self.deliver(context)
+            guard activationState == .activated else {
+                self.model?.joinFailed("Open Cadence on iPhone and retry.")
+                return
+            }
+            if let request = self.model?.pendingJoin {
+                self.send(request)
+            } else if WCSession.default.isReachable {
+                self.send(.requestPlan)
+            }
             self.resendPendingRecordings()
         }
     }
