@@ -706,6 +706,17 @@ enum SessionWarmup {
                        program: Program?, context: ModelContext) -> Bool {
         // A set might have been logged from the Watch while the menu was open.
         guard isChoice(exercise), canChoose(in: session, program: program) else { return false }
+        // Checkpoint edits left by the details sheet before the choice takes
+        // ownership of rollback. A failed checkpoint must leave them editable.
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                PersistenceErrorCenter.shared.message =
+                    "Couldn’t save your edits. The warm-up hasn’t changed. Try again.\n\n\(error.localizedDescription)"
+                return false
+            }
+        }
         let entry: SessionExercise
         let set: SetEntry
         if let existing = session.exercises.first(where: isWarmup), let planned = existing.sets.first {

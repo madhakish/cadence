@@ -498,14 +498,12 @@ struct SessionDetailView: View {
     /// nothing until the pop completes. Cleared again if the save fails.
     @State private var activityDeleted = false
 
-    /// The conditioning sets this session actually performed. `workingSets` is
-    /// already completed-and-non-warmup: a set left planned, or skipped after
-    /// being edited, was not trained and must neither inflate the comparison
-    /// nor be rewritten by adopting Health's number.
+    /// Match the export, including completed warm-ups. A planned or skipped
+    /// set must never be rewritten by adopting Health's number.
     private var conditioningSets: [SetEntry] {
         session.orderedExercises
             .filter { $0.exercise?.type == .conditioning }
-            .flatMap(\.workingSets)
+            .flatMap(\.completedActivitySets)
     }
 
     /// [INV-STAIRS-COUNT-FLIGHTS] Conditioning that measures ground covered —
@@ -876,7 +874,8 @@ struct SessionDetailView: View {
 
     private func exerciseSummary(_ entry: SessionExercise) -> String {
         let setName = isStrengthEntry(entry) ? "work set" : "completed set"
-        var parts = ["\(entry.workingSets.count) \(setName)\(entry.workingSets.count == 1 ? "" : "s")"]
+        let count = entry.completedActivitySets.count
+        var parts = ["\(count) \(setName)\(count == 1 ? "" : "s")"]
         if entry.exercise?.type != .conditioning, entry.exercise?.type != .timed,
            let top = entry.topSet {
             let load = top.weightLb == 0 ? "BW" : unitDisplay.format(lb: top.weightLb) + top.loadBasis.shortSuffix

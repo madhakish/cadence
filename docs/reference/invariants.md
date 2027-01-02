@@ -1244,3 +1244,16 @@ caches only successful same-origin responses.
 > shell, and replacing it with the site's own worker would hand them the
 > marketing page as their app. An unlisted module is worse: the app deploys
 > green and then fails in a gym with no signal.
+
+### INV-TIMED-WARMUP-ACTIVITY
+*platforms: native, web*
+
+A completed timed cardio warm-up appears as completed activity in session
+detail. Its duration and distance belong to that activity. Warm-ups alone
+cannot advance a program or earn lifting volume. On iPhone, include completed
+cardio when classifying an eligible Health export and totaling its distance.
+Ignore planned and skipped rows, even if they have measurements.
+
+> Treating a walk as a warm-up hid its completed count and dropped its miles
+> from a mixed workout. Counting it as work instead could advance a lifting
+> day without performing a lift.

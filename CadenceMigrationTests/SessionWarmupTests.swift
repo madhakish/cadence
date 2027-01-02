@@ -76,6 +76,7 @@ final class SessionWarmupTests: XCTestCase {
         let walk = try XCTUnwrap(exercises.first { $0.name == "Walk" })
         let before = try XCTUnwrap(session.orderedExercises.first)
         let setID = try XCTUnwrap(before.orderedSets.first?.syncID)
+        before.orderedSets.first?.durationSeconds = 495
         XCTAssertTrue(SessionWarmup.choose(ruck, in: session, program: program, context: context))
 
         // Resolve from a fresh context to prove both save and resume.
@@ -96,7 +97,8 @@ final class SessionWarmupTests: XCTestCase {
         let set = try XCTUnwrap(entry.orderedSets.first)
         XCTAssertEqual(set.syncID, setID)
         XCTAssertEqual(set.weightLb, 20)
-        XCTAssertEqual(set.durationSeconds, 480)
+        XCTAssertEqual(set.durationSeconds, 495)
+        XCTAssertEqual(set.plannedDurationSeconds, 480)
         let storedWalk = try XCTUnwrap(fresh.fetch(FetchDescriptor<Exercise>()).first { $0.id == walk.id })
         XCTAssertTrue(SessionWarmup.choose(storedWalk, in: resumed, program: storedProgram, context: fresh))
         XCTAssertEqual(set.weightLb, 0)
@@ -129,6 +131,37 @@ final class SessionWarmupTests: XCTestCase {
         XCTAssertNil(first.programSlotID)
         XCTAssertEqual(first.orderedSets.first?.durationSeconds, 600)
         XCTAssertEqual(first.orderedSets.first?.isWarmup, true)
+    }
+
+    // [INV-TIMED-WARMUP-ACTIVITY] Completed miles survive without becoming strength work.
+    func testHealthContentIncludesOnlyPerformedCardioAndWork() throws {
+        let (store, program, day) = try fixture()
+        let context = store.mainContext
+        let session = try ProgramSession.make(program: program, day: day, context: context)
+        let ruck = try XCTUnwrap(context.fetch(FetchDescriptor<Exercise>()).first { $0.name == "Ruck" })
+        XCTAssertTrue(SessionWarmup.choose(ruck, in: session, program: program, context: context))
+        let cardio = try XCTUnwrap(session.orderedExercises.first)
+        let timed = try XCTUnwrap(cardio.orderedSets.first)
+        timed.distanceMiles = 0.75
+        let lift = try XCTUnwrap(session.orderedExercises.last)
+        let ramp = try XCTUnwrap(lift.orderedSets.first { $0.isWarmup })
+        ramp.status = .completed
+        timed.status = .completed
+        XCTAssertFalse(session.hasCompletedWork)
+        XCTAssertFalse(session.hasCompletedProgramInstruction)
+        XCTAssertTrue(lift.completedActivitySets.isEmpty)
+        XCTAssertEqual(session.healthWorkoutContent.modality, .hiking)
+        let work = try XCTUnwrap(lift.prescribedSets.first)
+        work.status = .completed
+        XCTAssertTrue(cardio.workingSets.isEmpty)
+        XCTAssertEqual(cardio.workingVolumeLb, 0)
+        XCTAssertEqual(session.healthWorkoutContent.modality, .crossTraining)
+        XCTAssertEqual(session.healthWorkoutContent.milesByBasis, [.foot: 0.75])
+        for status in [SetStatus.skipped, .planned] {
+            timed.status = status
+            XCTAssertEqual(session.healthWorkoutContent.modality, .traditionalStrength)
+            XCTAssertTrue(session.healthWorkoutContent.milesByBasis.isEmpty)
+        }
     }
 
     func testIntervalsRemainAfterLiftsAsScheduledWork() throws {

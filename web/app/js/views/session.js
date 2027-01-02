@@ -235,17 +235,21 @@ export async function openSession(id) {
   let queued = 0;
   let discarded = false;
   let lastBody = null;
-  const persist = () => {
+  const persist = (expected = null) => {
     queued += 1;
     const write = saving.catch(() => {})
-      .then(() => (discarded ? undefined : Sessions.save(session)))
+      .then(() => {
+        if (discarded) return;
+        return expected ? Sessions.saveIfCurrent(session, expected) : Sessions.save(session);
+      })
       .finally(() => { queued -= 1; });
     saving = write;
     return write;
   };
   const reload = async () => {
     const stored = await Sessions.get(session.id);
-    if (!stored || discarded) return;
+    if (discarded) return;
+    if (!stored || stored.isCompleted) { screen.close(); return; }
     for (const key of Object.keys(session)) delete session[key];
     Object.assign(session, stored);
     gymState.value = await Gyms.resolve(session.gymId, session.gymName);
@@ -254,7 +258,7 @@ export async function openSession(id) {
   };
   // The rollback joins the chain too: a write queued after it waits until
   // memory is the reloaded durable state, so memory and store agree.
-  const commit = () => (saving = persist().catch(async (error) => {
+  const commit = (expected = null) => (saving = persist(expected).catch(async (error) => {
     console.error("Workout change was not saved", error);
     if (queued > 0) return;
     try { await reload(); } catch (reloadError) { console.error("Reloading the saved workout failed", reloadError); }
@@ -517,17 +521,17 @@ export async function openSession(id) {
       screen.el.inert = true;
       try {
         // A delayed selection must not overwrite a logged set or a sheet edit.
-        await saving;
-        const [latest, exercise] = await Promise.all([Sessions.get(session.id), Exercises.byName(choice.name)]);
+        // A previous conflict already reloaded the durable state. Wait for
+        // recovery to finish without poisoning the next selection.
+        await saving.catch(() => {});
+        const exercise = await Exercises.byName(choice.name);
         if (!picker.isConnected || discarded || finishing) return;
-        if (queued || !latest || latest.isCompleted
-          || latest.exercises.some((entry) => entry.sets.some((set) => set.status !== "planned"))
-          || exercise?.type !== "conditioning" || exercise.id !== choice.id || C.exerciseIsShelved(exercise)) {
+        if (queued || exercise?.type !== "conditioning" || exercise.id !== choice.id || C.exerciseIsShelved(exercise)) {
           ui.toast("The workout or activity changed. Reopen the workout to choose a warm-up.");
-          if (!latest || latest.isCompleted) screen.close();
-          else await reload();
+          renderBody(body);
           return;
         }
+        const expected = structuredClone(session);
         const slot = warmup?.programSlotId && sessionDay?.accessories.find((a) => a.id === warmup.programSlotId);
         const weightLb = C.warmupActivityLoad(exercise.name, slot?.exerciseName, slot?.weightLb);
         const entry = warmup || { notes: "", order: 0, plannedDurationSeconds: 600,
@@ -551,7 +555,7 @@ export async function openSession(id) {
         exMap.set(exercise.name, exercise);
         currentSE = entry;
         // commit() redraws the persisted state and explains a failed write.
-        await commit().then(() => renderBody(body), () => {});
+        await commit(expected).then(() => renderBody(body), () => {});
       } catch {
         ui.toast("Couldn't load the warm-up. Try again.");
         renderBody(body);

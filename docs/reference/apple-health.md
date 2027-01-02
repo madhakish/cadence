@@ -14,6 +14,10 @@ workout carrying its start, end, activity type, and the conditioning distance
 you logged. Logging a bodyweight writes that weight, plus body fat percentage
 when you entered one.
 
+In a workout eligible for export, completed cardio warm-ups count toward
+activity type and distance. A walk before squats contributes foot distance.
+A skipped walk contributes none. A warm-up alone cannot trigger an export.
+
 Distance is worked out **per exercise**, not from the session as a whole. A
 lifting day that finishes with a walk is a mixed session, and asking what type
 of distance a *mixed* session covered has no good answer — so the walk's miles

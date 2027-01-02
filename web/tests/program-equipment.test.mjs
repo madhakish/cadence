@@ -186,6 +186,18 @@ assert.equal(logged.exercises[0].sets[0].status, "completed");
 assert.equal(sessionHasCompletedProgramInstruction(logged), false);
 await completeSession(logged);
 assert.deepEqual(await db.Programs.get(id), original, "a warm-up alone cannot advance the program");
+// [INV-TIMED-WARMUP-ACTIVITY] History counts the completed walk, with no lifting credit.
+const historyHost = document.createElement("main");
+const { render: renderHistory } = await import("../app/js/views/history.js");
+await renderHistory(historyHost);
+[...historyHost.querySelectorAll("button")].find((b) => b.textContent === "Log").click();
+for (let i = 0; i < 50 && !historyHost.querySelector(".card.list .row"); i++) {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+}
+historyHost.querySelector(".card.list .row").click();
+assert.match(activeLogger().textContent, /Walk1 completed set/);
+assert.match(activeLogger().textContent, /0work sets/);
+activeLogger().querySelector(".overlay-head button").click();
 const nextID = await createSessionFromProgramDay(original, day);
 assert.equal((await db.Sessions.get(nextID)).exercises[0].exerciseName, "Stair Climber");
 await db.Sessions.del(nextID);
@@ -203,12 +215,24 @@ await db.Programs.save(revised);
 const restrictedID = await createSessionFromProgramDay(revised, revised.days[0]);
 await openSession(restrictedID);
 await chooseWarmup("Stair Climber");
-const restricted = await db.Sessions.get(restrictedID);
+let restricted = await db.Sessions.get(restrictedID);
 assert.equal(restricted.exercises[0].exerciseName, "Stair Climber");
 assert.equal(restricted.exercises[0].sets[0].durationSeconds, 600);
 assert.equal(restricted.exercises[0].programSlotId ?? null, null);
 assert.equal(await createSessionFromProgramDay(revised, revised.days[0]), restrictedID);
 assert.deepEqual(await db.Programs.get(id), revised, "warm-ups do not relax the plan's equipment filter");
+// A delayed choice must preserve a still-planned edit from another window.
+restricted.exercises[0].sets[0].durationSeconds = 515;
+restricted.exercises[1].sets[0].weightLb = 40;
+await db.Sessions.save(restricted);
+await chooseWarmup("Run");
+assert.deepEqual(await db.Sessions.get(restrictedID), restricted);
+assert.equal(warmupSelect().value, "Stair Climber");
+await chooseWarmup("Run");
+restricted = await db.Sessions.get(restrictedID);
+assert.equal(restricted.exercises[0].exerciseName, "Run");
+assert.equal(restricted.exercises[0].sets[0].durationSeconds, 515);
+assert.equal(restricted.exercises[1].sets[0].weightLb, 40);
 // A delayed selection must not overwrite a verdict from another open logger.
 restricted.exercises[0].sets[0].status = "completed";
 await db.Sessions.save(restricted);
