@@ -200,32 +200,7 @@ enum SessionCompletion {
             && SyncSessionRules.phoneMayExportAtBank(watchOutcome: watchOutcome)
         if wantsHealthExport, let timing = exportTiming,
            Calendar.current.isDate(timing.start, inSameDayAs: session.date) {
-            let completedKinds = session.exercises.compactMap { entry -> CompletedExerciseKind? in
-                guard !entry.workingSets.isEmpty, let exercise = entry.exercise else { return nil }
-                return CompletedExerciseKind(name: exercise.name, type: exercise.typeRaw,
-                                             category: exercise.categoryRaw)
-            }
-            let modality = WorkoutClassification.classify(completedKinds)
-            // Distance from the conditioning work actually performed. Without
-            // it the mirrored workout carries a duration and nothing else,
-            // which is all Health showed before. `workingSets` is already
-            // completed-and-non-warmup, so a set left planned or skipped is not
-            // claimed as ground covered.
-            //
-            // Bucketed per exercise, never from the session's overall modality:
-            // a strength day that ends with a walk classifies as
-            // `.crossTraining`, which maps to no distance type at all, so
-            // deriving it from the whole session would drop the walk's miles —
-            // and that mixed shape is the ordinary case, not the edge one.
-            var milesByBasis: [DistanceBasis: Double] = [:]
-            for entry in session.exercises {
-                guard let exercise = entry.exercise, exercise.type == .conditioning else { continue }
-                let kind = CompletedExerciseKind(name: exercise.name, type: exercise.typeRaw,
-                                                 category: exercise.categoryRaw)
-                guard let basis = WorkoutClassification.distanceBasis(for: kind) else { continue }
-                let miles = entry.workingSets.compactMap(\.distanceMiles).reduce(0, +)
-                if miles > 0 { milesByBasis[basis, default: 0] += miles }
-            }
+            let (modality, milesByBasis) = session.healthWorkoutContent
             healthExport = Task {
                 await HealthKitService.shared.saveWorkout(
                     timing: timing, modality: modality, milesByBasis: milesByBasis
@@ -269,13 +244,13 @@ enum SessionCompletion {
             coachingNotes.append("Next: \(nextDay.name) · \(ProgramEngine.rotationLabel(rotation: program.currentWeek)).")
         }
         let completedKinds = session.exercises.compactMap { entry -> CompletedExerciseKind? in
-            guard !entry.workingSets.isEmpty else { return nil }
+            guard !entry.completedActivitySets.isEmpty else { return nil }
             // Missing exercise metadata must not turn mixed work into a ruck.
             return CompletedExerciseKind(name: entry.exercise?.name ?? "",
                                          type: entry.exercise?.typeRaw ?? "",
                                          category: entry.exercise?.categoryRaw ?? "")
         }
-        let ruckOnly = HealthRuckSteps.isRuckOnly(completedKinds)
+        let ruckOnly = session.hasCompletedWork && HealthRuckSteps.isRuckOnly(completedKinds)
         let ruckTiming = exportTiming.flatMap {
             Calendar.current.isDate($0.start, inSameDayAs: session.date) ? $0 : nil
         }

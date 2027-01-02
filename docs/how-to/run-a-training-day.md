@@ -27,17 +27,28 @@ lifts appear under "Next up" with their own suggestions.
 
 ## Add a timed warm-up
 
-Use **Add exercise** for a single workout. For a recurring warm-up, open the
-program day and use **Add accessory**. Choose one set, set the duration and
-select **Easy** effort.
+Open **Today’s warm-up** before logging your first set. Pick **Rucking**,
+**Treadmill walk**, **Treadmill run**, **StairMaster** or another available
+activity. Cadence saves that choice for this workout. In history those
+activities use their library names **Ruck**, **Walk**, **Run** and **Stair
+Climber**.
 
-Search for **rucking** to find **Ruck**, **treadmill** to find **Walk** or
-**Run**, or **StairMaster** to find **Stair Climber**. If timed cardio is
-hidden, set the program's **Equipment** to **Any equipment**. Clearing the
-picker filters alone leaves the program restriction in place.
+Tap the time to adjust the duration or enter measurements. Check your pack
+weight if you choose Rucking. Switching activities keeps the time and clears
+measurements from the previous activity. **Log warm-up** or **Skip** moves
+you to the first lift, including its own warm-up sets. A completed cardio
+warm-up appears in session history and cannot advance the program on its own.
 
-Cadence lists accessories after lifts. Open the warm-up first or use **Move up**
-in the session to put it above the lifts. Moving it affects only that workout.
+On a lifting day with no conditioning planned, the picker adds a single
+10-minute warm-up to this session. This works even with **Free weights +
+bodyweight** selected. Your program, exercise picker and swap filters stay
+unchanged. Shelved activities stay out of the warm-up menu.
+
+For a recurring warm-up the first matching accessory goes ahead of the lifts.
+It must be one easy set of a supported timed activity, with a positive target
+time, zero duration increase and capacity management off. Other accessories
+retain their order. Intervals and conditioning-only days keep their normal
+logging flow. A workout already in progress keeps its saved order.
 
 ## During the session
 

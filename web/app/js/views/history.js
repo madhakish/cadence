@@ -497,11 +497,12 @@ function openDetail(s, exerciseByName) {
       for (const e of s.exercises || []) {
         const exercise = exerciseByName.get(e.exerciseName);
         const phaseLabel = ui.sessionPhaseLabel(e, exerciseByName.get(e.exerciseName));
-        const working = (e.sets || []).filter((set) => !set.isWarmup && set.status === "completed");
+        const completed = (e.sets || []).filter((set) => set.status === "completed"
+          && (!set.isWarmup || (exercise?.type === "conditioning" && set.prescriptionBlock === "conditioning")));
         const top = topSet(e);
         const volume = workingVolume(e, exercise);
         const setName = isStrengthEntry(e, exercise) ? "work set" : "completed set";
-        const summaryBits = [`${working.length} ${setName}${working.length === 1 ? "" : "s"}`];
+        const summaryBits = [`${completed.length} ${setName}${completed.length === 1 ? "" : "s"}`];
         if (top && exercise?.type !== "conditioning" && exercise?.type !== "timed") {
           const topYards = C.carryYards(e.exerciseName, top.distanceMiles);
           summaryBits.push(`top ${setLabel(top)}×${topYards !== null ? C.carryDistanceLabel(topYards, top.isPerSide) : `${top.reps}${top.isPerSide ? "/side" : ""}`}`);

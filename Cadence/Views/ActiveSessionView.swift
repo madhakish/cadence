@@ -95,7 +95,7 @@ struct ActiveSessionView: View {
     /// Names the cost of discarding. A session started by mistake has nothing
     /// logged and can go without ceremony; one with real work says so.
     private var discardPrompt: String {
-        let performed = session.exercises.flatMap(\.workingSets).count
+        let performed = session.exercises.flatMap(\.sets).filter { $0.status == .completed }.count
         return performed == 0
             ? "Discard this session? Nothing has been logged."
             : "Discard this session and lose \(performed) logged set\(performed == 1 ? "" : "s")?"
@@ -110,16 +110,16 @@ struct ActiveSessionView: View {
         WorkoutCommandService.projection(for: session, focus: currentOrFirst)
     }
 
-    /// The set the bottom bar's Done logs: the focused lift's current set, by
-    /// the same first-unresolved rule the hero and the Lock Screen draw. Holds
-    /// and conditioning keep their own start/log flow in the row, so a big
-    /// button never logs a plank nobody timed or a ruck with no distance.
+    /// Only the dedicated warm-up gets a one-tap cardio verdict. Ordinary
+    /// conditioning and timed holds keep their existing logging flows.
     private var doneTarget: (set: SetEntry, entry: SessionExercise)? {
-        guard let entry = currentOrFirst, let type = entry.exercise?.type,
-              type != .timed, type != .conditioning else { return nil }
+        guard let entry = currentOrFirst, let type = entry.exercise?.type, type != .timed else { return nil }
         let sets = entry.orderedSets
         let states = sets.map { SetLifecycle.PresentationState(isWarmup: $0.isWarmup, status: $0.status) }
-        return SetLifecycle.currentPresentationIndex(states).map { (sets[$0], entry) }
+        guard let index = SetLifecycle.currentPresentationIndex(states) else { return nil }
+        let set = sets[index]
+        if type == .conditioning && !(set.isWarmup && set.prescriptionBlock == .conditioning) { return nil }
+        return (set, entry)
     }
 
     private var doneAction: SessionDoneAction? {
@@ -127,6 +127,7 @@ struct ActiveSessionView: View {
         let (set, entry) = target
         let words = SetWords(set: set, in: entry)
         return SessionDoneAction(
+            isCardioWarmup: entry.exercise?.type == .conditioning,
             position: words.position,
             spoken: words.spoken,
             perform: { resolve(set, in: entry, as: .completed) },
@@ -190,6 +191,7 @@ struct ActiveSessionView: View {
     var body: some View {
         List {
             if session.tfhPolicyID != nil { TFHEvidenceView(session: session) }
+            warmupPicker
             // Preserve the authored exercise order. Work already passed stays
             // represented above the current lift as one compact disclosure,
             // rather than moving the current lift ahead of exercises 1...N.
@@ -488,7 +490,10 @@ struct ActiveSessionView: View {
     /// Supporting fact for the focused lift's footer: where the session is
     /// and how much work is left. Web twin: `.session-progress`.
     private var sessionProgressLine: String {
-        "Exercise \(currentExerciseNumber) of \(session.orderedExercises.count) · \(totalWorkSetCount == 0 ? 0 : min(resolvedWorkSetCount + 1, totalWorkSetCount)) of \(totalWorkSetCount) work sets · \(session.date.formatted(date: .abbreviated, time: .omitted))"
+        if let currentOrFirst, SessionWarmup.isWarmup(currentOrFirst) {
+            return "Warm-up · \(totalWorkSetCount - resolvedWorkSetCount) work sets remaining"
+        }
+        return "Exercise \(currentExerciseNumber) of \(session.orderedExercises.count) · \(totalWorkSetCount == 0 ? 0 : min(resolvedWorkSetCount + 1, totalWorkSetCount)) of \(totalWorkSetCount) work sets · \(session.date.formatted(date: .abbreviated, time: .omitted))"
     }
 
     /// Extracted from `body` — the multi-argument section call plus the recall
@@ -542,6 +547,50 @@ struct ActiveSessionView: View {
         }
     }
 
+    @ViewBuilder
+    private var warmupPicker: some View {
+        if SessionWarmup.canChoose(in: session, program: sessionProgram) {
+            let choices = CardioFormat.warmupActivities.compactMap { name in
+                allExercises.first { $0.name == name && SessionWarmup.isChoice($0) }
+            }
+            let current = session.exercises.first(where: SessionWarmup.isWarmup)?.exercise?.name
+            if !choices.isEmpty {
+                Menu {
+                    ForEach(choices) { exercise in
+                        Button {
+                            if SessionWarmup.choose(exercise, in: session, program: sessionProgram, context: context) {
+                                currentEntry = session.exercises.first(where: SessionWarmup.isWarmup)
+                                pushActivityContext()
+                            }
+                        } label: {
+                            let name = CardioFormat.warmupActivityLabel(exercise.name)
+                            if current == exercise.name {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Image(systemName: "figure.walk")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Today’s warm-up").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(current.map { CardioFormat.warmupActivityLabel($0) } ?? "Add a 10 min warm-up")
+                                .font(.headline).multilineTextAlignment(.leading)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("session-warmup-picker")
+                .accessibilityHint("Choose an activity for this workout only. Your program stays the same.")
+            }
+        }
+    }
+
     private var focusedExerciseSection: some View {
         let recall = recallLines()
         let focusedID = currentOrFirst?.persistentModelID
@@ -574,6 +623,11 @@ struct ActiveSessionView: View {
 
     private func earlierExerciseSummary(_ entries: [SessionExercise]) -> String {
         entries.map { entry in
+            if SessionWarmup.isWarmup(entry), let set = entry.orderedSets.first {
+                let name = entry.exercise?.name ?? "Warm-up"
+                let time = CardioFormat.durationLabel(seconds: set.durationSeconds ?? 0)
+                return set.status == .completed ? "\(name) · \(time)" : "\(name) · \(set.status.rawValue)"
+            }
             let resolved = entry.plannedWorkingSets.filter { $0.status != .planned }.count
             let total = entry.plannedWorkingSets.count
             return "\(entry.exercise?.name ?? "Exercise") \(resolved)/\(total)"
@@ -846,6 +900,7 @@ private func agoLabel(_ date: Date) -> String {
 
 /// What the bottom bar's Done needs: the words for the set and the act.
 private struct SessionDoneAction {
+    let isCardioWarmup: Bool
     let position: String    // "working set 2 of 3"
     let spoken: String      // "6 reps at 138.7 lb"
     let perform: () -> Void
@@ -875,6 +930,12 @@ private struct SetWords {
         let ordinal = (phase.firstIndex { $0.persistentModelID == set.persistentModelID } ?? 0) + 1
         title = set.isWarmup ? "Warmup \(ordinal)" : "Set \(ordinal)"
         position = "\(set.isWarmup ? "warmup" : "working set") \(ordinal) of \(phase.count)"
+        if entry.exercise?.type == .conditioning {
+            let details = spokenWords(set, type: .conditioning)
+            work = details
+            spoken = details
+            return
+        }
         let load: String
         if set.weightLb == 0 {
             load = "BW"
@@ -970,7 +1031,7 @@ private struct ExerciseSection: View {
     /// programming tier and exact load basis, excluding shelved (SwapRules in
     /// CadenceCore — no more Walking Lunges → Back Squat or DB Press → Dips).
     private var alternatives: [Exercise] {
-        guard let cur = entry.exercise else { return [] }
+        guard let cur = entry.exercise, !SessionWarmup.isWarmup(entry) else { return [] }
         return allExercises.filter {
             SwapRules.compatible(
                 currentName: cur.name, currentCategory: cur.categoryRaw,
@@ -1155,6 +1216,7 @@ private struct ExerciseSection: View {
     /// Role and phase as the name's eyebrow: "MAIN LIFT · R2 LOAD". The
     /// movement group is dropped; "Back Squat" already says squat.
     private var slotLine: String? {
+        if SessionWarmup.isWarmup(entry) { return "WARM-UP" }
         let parts = [entry.programRole.map { "\($0) lift" }, entry.truthfulPhaseLabel].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ").uppercased()
     }
@@ -1337,9 +1399,11 @@ private struct ExerciseSection: View {
             // The row must never solve a tight fit by wrapping label text
             // character-by-character; when the full labels don't fit (larger
             // Dynamic Type), fall back to icons with accessibility labels.
-            ViewThatFits(in: .horizontal) {
-                setActionButtons(iconOnly: false)
-                setActionButtons(iconOnly: true)
+            if !SessionWarmup.isWarmup(entry) {
+                ViewThatFits(in: .horizontal) {
+                    setActionButtons(iconOnly: false)
+                    setActionButtons(iconOnly: true)
+                }
             }
 
             if entry.exercise?.type == .barbell {
@@ -1362,10 +1426,12 @@ private struct ExerciseSection: View {
                 .font(.caption)
             }
 
-            DurationEditorButton(title: "Rest override", seconds: restBinding,
-                                 zeroLabel: "Use default from Settings")
-            Text("Effective rest: \(RestDuration.label(restSeconds)). Changes apply to this exercise everywhere; a running timer is unchanged.")
-                .font(.footnote).foregroundStyle(.secondary)
+            if !SessionWarmup.isWarmup(entry) {
+                DurationEditorButton(title: "Rest override", seconds: restBinding,
+                                     zeroLabel: "Use default from Settings")
+                Text("Effective rest: \(RestDuration.label(restSeconds)). Changes apply to this exercise everywhere; a running timer is unchanged.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
 
         } header: {
             HStack {
@@ -2724,7 +2790,7 @@ private struct SessionBottomBar: View {
 
     private func doneButton(_ done: SessionDoneAction) -> some View {
         Button(action: done.perform) {
-            Label("Done", systemImage: "checkmark")
+            Label(done.isCardioWarmup ? "Log warm-up" : "Done", systemImage: "checkmark")
                 .font(.title2.weight(.black))
                 .fontWidth(.condensed)
                 .lineLimit(1)
@@ -2735,9 +2801,10 @@ private struct SessionBottomBar: View {
         .primaryActionStyle()
         .layoutPriority(1)
         .accessibilityIdentifier("done-set")
-        .accessibilityLabel("Done, \(done.position)")
+        .accessibilityLabel(done.isCardioWarmup ? "Log warm-up" : "Done, \(done.position)")
         .accessibilityValue(done.spoken)
-        .accessibilityHint("Logs the set as shown. Tap the numbers above first if reps or load changed.")
+        .accessibilityHint(done.isCardioWarmup ? "Tap the time above to edit it before logging."
+                          : "Logs the set as shown. Tap the numbers above first if reps or load changed.")
     }
 
     private func skipButton(_ done: SessionDoneAction) -> some View {
@@ -3216,7 +3283,7 @@ private struct SetCockpit: View {
                         .font(.title.weight(.heavy).monospacedDigit())
                         .fontWidth(.condensed)
                         .foregroundStyle(Color.primary)
-                    Text("Tap to log distance and time")
+                    Text(current.isWarmup ? "Tap to edit time and details" : "Tap to log distance and time")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                 }

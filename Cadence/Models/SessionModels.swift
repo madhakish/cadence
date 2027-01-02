@@ -130,6 +130,27 @@ final class WorkoutSession {
     var hasCompletedWork: Bool { exercises.contains { !$0.workingSets.isEmpty } }
 }
 
+extension WorkoutSession {
+    /// Use each performed activity's distance type. A mixed workout has no
+    /// distance type of its own, but a walk before the lifts still has miles.
+    var healthWorkoutContent: (modality: WorkoutModality, milesByBasis: [DistanceBasis: Double]) {
+        var kinds: [CompletedExerciseKind] = []
+        var milesByBasis: [DistanceBasis: Double] = [:]
+        for entry in orderedExercises {
+            let performed = entry.completedActivitySets
+            guard !performed.isEmpty, let exercise = entry.exercise else { continue }
+            let kind = CompletedExerciseKind(name: exercise.name, type: exercise.typeRaw,
+                                             category: exercise.categoryRaw)
+            kinds.append(kind)
+            guard exercise.type == .conditioning,
+                  let basis = WorkoutClassification.distanceBasis(for: kind) else { continue }
+            let miles = performed.compactMap(\.distanceMiles).reduce(0, +)
+            if miles > 0 { milesByBasis[basis, default: 0] += miles }
+        }
+        return (WorkoutClassification.classify(kinds), milesByBasis)
+    }
+}
+
 @Model
 final class SessionExercise {
     var order: Int
@@ -220,8 +241,17 @@ final class SessionExercise {
 
     var orderedSets: [SetEntry] { uniqueSessionModels(sets).sorted { $0.order < $1.order } }
     var plannedWorkingSets: [SetEntry] { orderedSets.filter { !$0.isWarmup } }
-    /// Only performed work belongs in history, PRs, volume, or progression.
+    /// Only performed work belongs in PRs, volume, or progression.
     var workingSets: [SetEntry] { plannedWorkingSets.filter { $0.status == .completed } }
+
+    /// Completed timed cardio is real activity even when it prepared a lift.
+    /// Strength ramps, planned rows and skips contribute no activity here.
+    var completedActivitySets: [SetEntry] {
+        guard exercise?.type == .conditioning else { return workingSets }
+        return orderedSets.filter {
+            $0.status == .completed && (!$0.isWarmup || $0.prescriptionBlock == .conditioning)
+        }
+    }
 
     var prescribedSets: [SetEntry] {
         let candidates = orderedSets.filter { !$0.isWarmup && $0.prescriptionBlock.countsAsPrescribedWork }

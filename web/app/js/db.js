@@ -477,6 +477,33 @@ export const Sessions = {
   async all() { return (await getAll("sessions")).map(normalizeSession); },
   async get(id) { const session = await get("sessions", id); return session ? normalizeSession(session) : null; },
   save: (s) => { C.tfhValidateSession(s); return put("sessions", normalizeSession(s)); },
+  // A delayed picker must not replace edits saved by another logger. Compare
+  // the whole normalized snapshot and put within one read/write transaction.
+  // The logger sorts on render, so storage order alone is not an edit.
+  saveIfCurrent(session, expected) {
+    C.tfhValidateSession(session);
+    const next = normalizeSession(session);
+    const snapshot = (value) => {
+      const normalized = normalizeSession(value);
+      normalized.exercises.sort((a, b) => a.order - b.order);
+      for (const entry of normalized.exercises) entry.sets.sort((a, b) => a.order - b.order);
+      return JSON.stringify(normalized);
+    };
+    const before = snapshot(expected);
+    return run("sessions", "readwrite", (store) => new Promise((resolve, reject) => {
+      const read = store.get(next.id);
+      read.onerror = () => reject(read.error);
+      read.onsuccess = () => {
+        try {
+          if (!read.result || read.result.isCompleted || snapshot(read.result) !== before) {
+            reject(new Error("The workout changed in another window. Check the saved workout and try again."));
+            return;
+          }
+          reqP(store.put(next)).then(resolve, reject);
+        } catch (error) { reject(error); }
+      };
+    }));
+  },
   // Deleting a session drops its durable stopwatch record here, at the one
   // choke point every deletion path flows through — a leftover record would
   // resurrect the discarded stopwatch onto whatever session reuses the id

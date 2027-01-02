@@ -95,7 +95,10 @@ enum ProgramSession {
         session.programTemplateID = program.templateID
         context.insert(session)
 
-        var order = 0
+        // Keep the plan snapshot in authored order for resume. Only the
+        // session's presentation order puts the timed warm-up before lifts.
+        let warmupID = SessionWarmup.slot(in: day, exercises: allExercises)?.id
+        var order = warmupID == nil ? 0 : 1
         var preparedMovementGroups: Set<String> = []
 
         for (liftIndex, lift) in day.orderedLifts.enumerated() {
@@ -225,7 +228,8 @@ enum ProgramSession {
                 && CardioFormat.carriesLoad(exerciseName: exercise.name)
                 ? (weightLb > 0 ? weightLb : (CardioFormat.defaultLoadLb(exerciseName: exercise.name) ?? 0))
                 : 0
-            let entry = SessionExercise(order: order, exercise: exercise)
+            let isWarmup = acc.id == warmupID
+            let entry = SessionExercise(order: isWarmup ? 0 : order, exercise: exercise)
             entry.exerciseID = exercise.id
             entry.stampBarID(for: exercise, bar: selectedBar)
             entry.programRole = "accessory"
@@ -259,7 +263,7 @@ enum ProgramSession {
             session.exercises.append(entry)
             for i in 0..<effectiveSets {
                 insertSet(entry, order: i, weight: isTimed ? carryLb : weightLb, reps: isTimed ? 1 : accessoryReps,
-                          warmup: false, perSide: exercise.isUnilateral, enteredUnit: entryUnit,
+                          warmup: isWarmup, perSide: exercise.isUnilateral, enteredUnit: entryUnit,
                           durationSeconds: isTimed ? acc.targetSeconds : nil, distanceMiles: carryMiles,
                           targetWeight: isTimed ? 0 : acc.weightLb, plannedWeight: isTimed ? 0 : weightLb,
                           plannedReps: isTimed ? 1 : accessoryReps,
@@ -267,7 +271,7 @@ enum ProgramSession {
                           block: exercise.type == .conditioning ? .conditioning : .work,
                           context: context)
             }
-            order += 1
+            if !isWarmup { order += 1 }
         }
 
         return session
@@ -656,6 +660,101 @@ enum ProgramSession {
         let descriptor = FetchDescriptor<Exercise>(predicate: #Predicate { $0.name == name })
         guard let exercise = try context.fetch(descriptor).first else { throw BuildError.missingExercise(name) }
         return exercise
+    }
+}
+
+/// The program owns the default. The session owns the selected activity,
+/// including its catalog ID, load and measurements.
+enum SessionWarmup {
+    static func slot(in day: ProgramDay, exercises: [Exercise]) -> ProgramAccessory? {
+        day.orderedAccessories.first { slot in
+            CardioFormat.warmupActivities.contains(slot.exerciseName) &&
+            CardioFormat.isGeneralWarmup(
+                hasLifts: !day.lifts.isEmpty,
+                type: exercises.first { $0.name == slot.exerciseName }?.typeRaw,
+                sets: slot.sets, effort: slot.conditioningEffortRaw, seconds: slot.targetSeconds,
+                stepSeconds: slot.durationStepSeconds, capacityManaged: slot.capacityManaged
+            )
+        }
+    }
+
+    static func isWarmup(_ entry: SessionExercise) -> Bool {
+        entry.exercise?.type == .conditioning &&
+            entry.sets.contains { $0.isWarmup && $0.prescriptionBlock == .conditioning }
+    }
+
+    static func canChoose(in session: WorkoutSession, program: Program?) -> Bool {
+        guard !session.isCompleted, session.tfhPolicyID == nil,
+              let program, program.tfhPolicyData == nil,
+              let index = session.programDayIndex, let day = program.day(order: index), !day.lifts.isEmpty,
+              session.exercises.allSatisfy({ $0.sets.allSatisfy { $0.status == .planned } })
+        else { return false }
+        if let entry = session.exercises.first(where: isWarmup) { return entry.sets.count == 1 }
+        // An explicitly selected warm-up has no program slot. It is available
+        // even on free-weight plans, without changing the plan or its filters.
+        // Leave an existing finisher or interval block alone.
+        return !session.exercises.contains { $0.exercise?.type == .conditioning }
+    }
+
+    static func isChoice(_ exercise: Exercise) -> Bool {
+        exercise.type == .conditioning && exercise.isAvailableForProgramming
+            && CardioFormat.warmupActivities.contains(exercise.name)
+    }
+
+    @MainActor
+    static func choose(_ exercise: Exercise, in session: WorkoutSession,
+                       program: Program?, context: ModelContext) -> Bool {
+        // A set might have been logged from the Watch while the menu was open.
+        guard isChoice(exercise), canChoose(in: session, program: program) else { return false }
+        // Checkpoint edits left by the details sheet before the choice takes
+        // ownership of rollback. A failed checkpoint must leave them editable.
+        if context.hasChanges {
+            do {
+                try context.save()
+            } catch {
+                PersistenceErrorCenter.shared.message =
+                    "Couldn’t save your edits. The warm-up hasn’t changed. Try again.\n\n\(error.localizedDescription)"
+                return false
+            }
+        }
+        let entry: SessionExercise
+        let set: SetEntry
+        if let existing = session.exercises.first(where: isWarmup), let planned = existing.sets.first {
+            if existing.exercise?.name == exercise.name { return true }
+            entry = existing
+            set = planned
+            entry.exercise = exercise
+            set.distanceMiles = nil
+            set.flights = nil
+            set.inclinePercent = nil
+        } else {
+            let ordered = session.orderedExercises
+            for (index, item) in ordered.enumerated() { item.order = index + 1 }
+            entry = SessionExercise(order: 0, exercise: exercise)
+            context.insert(entry)
+            session.exercises.append(entry)
+            entry.plannedSets = 1
+            entry.plannedReps = 1
+            entry.plannedDurationSeconds = 600
+            set = SetEntry(order: 0, weightLb: 0, reps: 1, isWarmup: true,
+                           enteredUnit: ordered.first?.orderedSets.first?.enteredUnit ?? .lb,
+                           durationSeconds: 600, plannedReps: 1, plannedDurationSeconds: 600,
+                           prescriptionBlock: .conditioning)
+            context.insert(set)
+            entry.sets.append(set)
+        }
+        let day = session.programDayIndex.flatMap { program?.day(order: $0) }
+        let slot = day?.accessories.first { $0.id == entry.programSlotID }
+        let load = CardioFormat.warmupActivityLoad(exercise.name, defaultName: slot?.exerciseName,
+                                                  defaultWeightLb: slot?.weightLb ?? 0)
+        entry.exerciseID = exercise.id
+        // Keep the original prescription and edited duration. Only the
+        // actual load belongs to today's activity.
+        set.weightLb = load
+        set.isPerSide = exercise.isUnilateral
+        set.loadBasis = exercise.loadBasis
+        set.implementCount = exercise.resolvedImplementCount
+        return PersistenceErrorCenter.shared.save(context, operation: "Choosing today’s warm-up")
     }
 }
 

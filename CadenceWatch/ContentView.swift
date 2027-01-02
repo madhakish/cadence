@@ -255,6 +255,8 @@ struct SetView: View {
             ProposalCard(exercise: proposed.exercise, set: proposed.set)
         } else if let exercise = model.currentExercise, let set = model.currentSet, WatchSessionModel.isTimed(set) {
             TimedSetView(exercise: exercise, set: set)
+                // The phone can change the activity while preserving its set ID.
+                .id(exercise.catalog.name)
         } else if let exercise = model.currentExercise, let set = model.currentSet {
             let index = (exercise.sets.firstIndex { $0.id == set.id } ?? 0) + 1
             VStack(spacing: 2) {
@@ -561,7 +563,8 @@ struct TimedSetView: View {
                 } else if let startedAt, let stoppedAt {
                     Button("Done") {
                         model.complete(set, reps: set.reps, weightLb: set.weightLb,
-                                       durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()))
+                                       durationSeconds: Int(stoppedAt.timeIntervalSince(startedAt).rounded()),
+                                       startRest: !set.isWarmup)
                         self.startedAt = nil
                         self.stoppedAt = nil
                     }

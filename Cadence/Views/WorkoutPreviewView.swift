@@ -70,6 +70,18 @@ struct WorkoutPreviewView: View {
                 }
             }
 
+            let warmup = program.tfhPolicyData == nil ? SessionWarmup.slot(in: day, exercises: exercises) : nil
+            let remaining = day.orderedAccessories.filter { $0.id != warmup?.id }
+            if let warmup {
+                Section("Warm-up") {
+                    let name = CardioFormat.warmupActivityLabel(warmup.exerciseName)
+                    Label("\(name) · \(CardioFormat.durationLabel(seconds: warmup.targetSeconds))",
+                          systemImage: "figure.walk")
+                    Text("Choose a different activity when you start this workout.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+
             Section("Lifts") {
                 if program.tfhPolicyData != nil {
                     ForEach(day.orderedLifts) { lift in
@@ -141,9 +153,9 @@ struct WorkoutPreviewView: View {
                         TFHSlotPlanView(program: program, slotID: acc.id, name: acc.exerciseName)
                     }
                 }
-            } else if !day.accessories.isEmpty {
+            } else if !remaining.isEmpty {
                 Section("Accessories") {
-                    ForEach(day.orderedAccessories) { acc in
+                    ForEach(remaining) { acc in
                         let exercise = exercises.first(where: { $0.name == acc.exerciseName })
                         let type = exercise?.type
                         let isTimed = type == .timed || type == .conditioning

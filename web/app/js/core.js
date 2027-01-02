@@ -3274,6 +3274,34 @@ export const cardioDefaultLoadLb = (exerciseName) => (exerciseName === "Ruck" ? 
 // Loaded carries move in plates and full pack increments, not barbell steps.
 export const CARDIO_LOAD_INCREMENT_LB = 10;
 
+// Mirrors CardioFormat. Match an authored slot before coaching or recovery
+// reduces its sets. The names stay canonical in the plan and the log.
+export const WARMUP_ACTIVITIES = [
+  "Ruck", "Walk", "Run", "Stair Climber", "Bike", "Row Erg",
+  "Elliptical", "Ski Erg", "Jump Rope", "Swimming",
+];
+
+export function isGeneralWarmup({ hasLifts, type, sets, effort, seconds, stepSeconds, capacityManaged }) {
+  return hasLifts && type === "conditioning" && sets === 1 && effort === "easy"
+    && seconds > 0 && stepSeconds === 0 && capacityManaged === false;
+}
+
+export function warmupActivityLabel(name) {
+  switch (name) {
+    case "Ruck": return "Rucking";
+    case "Walk": return "Treadmill walk";
+    case "Run": return "Treadmill run";
+    case "Stair Climber": return "StairMaster";
+    default: return name;
+  }
+}
+
+export function warmupActivityLoad(name, defaultName, defaultWeightLb) {
+  if (!cardioCarriesLoad(name)) return 0;
+  if (name === defaultName && defaultWeightLb > 0) return defaultWeightLb;
+  return cardioDefaultLoadLb(name) ?? 0;
+}
+
 // ---- Distance carries ----
 // Loaded carries logged as sets of DISTANCE with a per-hand load: a farmer
 // walk is "50 lb each for 40 yd", not "50 lb × 5 reps". Unlike a ruck these
